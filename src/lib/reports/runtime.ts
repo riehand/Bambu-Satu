@@ -4,6 +4,7 @@ import { httpsService, stagingProject } from "@/lib/dal/staging-config";
 import { prisma } from "@/lib/prisma";
 import { DalError, databaseTransaction, assertDatabaseActor } from "@/lib/dal/context";
 import { ReportError } from "./service";
+import { edgeWorkerEndpoint } from "./edge-endpoint";
 
 async function callWorker(path: "generate" | "download", input: { jobId: string } | { ticketId: string }) {
   const endpoint = process.env.WELLBEING_PDF_WORKER_URL;
@@ -11,7 +12,13 @@ async function callWorker(path: "generate" | "download", input: { jobId: string 
   if (!endpoint || !token || !/^[a-f0-9]{64}$/.test(token)) throw new ReportError("REPORT_UNAVAILABLE", 503, 10);
   let url: URL;
   try {
-    if (["staging", "hosted"].includes(process.env.WELLBEING_RUNTIME ?? "")) { stagingProject(); url = httpsService(endpoint); }
+    if (["staging", "hosted"].includes(process.env.WELLBEING_RUNTIME ?? "")) {
+      const project = stagingProject();
+      const mode = process.env.WELLBEING_PDF_WORKER_MODE ?? "external";
+      if (mode === "supabase-edge" && project.mode === "hosted") url = edgeWorkerEndpoint(endpoint, project.url);
+      else if (mode === "external") url = httpsService(endpoint);
+      else throw new Error("WORKER_MODE");
+    }
     else {
       if ((process.env.NODE_ENV !== "test" && process.env.NODE_ENV !== "development") || !process.env.WELLBEING_LOCAL_RUNTIME_FILE) throw new Error();
       url = new URL(endpoint);
@@ -21,9 +28,12 @@ async function callWorker(path: "generate" | "download", input: { jobId: string 
   try {
     const response = await fetch(new URL(path, url), { method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
       body: JSON.stringify(input), cache: "no-store", signal: AbortSignal.timeout(40000), redirect: "error" });
-    if (!response.ok) throw new Error("WORKER_UNAVAILABLE");
+    if (!response.ok) {
+      const retry = Number(response.headers.get("Retry-After"));
+      throw new ReportError("REPORT_ARTIFACT_NOT_READY", 503, Number.isFinite(retry) && retry > 0 ? Math.min(3600, Math.ceil(retry)) : 10);
+    }
     return response;
-  } catch { throw new ReportError("REPORT_ARTIFACT_NOT_READY", 503, 10); }
+  } catch (error) { if (error instanceof ReportError) throw error; throw new ReportError("REPORT_ARTIFACT_NOT_READY", 503, 10); }
 }
 
 export async function generateWithReportWorker(participantId: string, reportId: string) {
