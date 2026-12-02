@@ -1,0 +1,29 @@
+{
+  "schemaVersion": "1",
+  "subjectUserId": "00000000-0000-4000-8000-000000000703",
+  "assessmentSessionId": "00000000-0000-4000-8000-000000000702",
+  "completedAt": "2026-10-31T17:00:00.000Z",
+  "scores": {
+    "dass21": {
+      "depression": {
+        "score": 8,
+        "category": "NORMAL"
+      },
+      "anxiety": {
+        "score": 10,
+        "category": "MODERATE"
+      },
+      "stress": {
+        "score": 18,
+        "category": "MILD"
+      }
+    },
+    "wemwbs": {
+      "totalScore": 49
+    }
+  },
+  "report": {
+    "reportId": "00000000-0000-4000-8000-000000000701",
+    "status": "PENDING"
+  }
+}

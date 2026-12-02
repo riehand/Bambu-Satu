@@ -81,3 +81,15 @@ export async function authorizeReportGrant(actorId:string,reportId:string){
   return {reportId,consentId:row.id};
  });
 }
+
+export async function runtimeWebReport(actorId: string, role: "PARTICIPANT" | "PSYCHOLOGIST", reportId: string, appointmentId?: string) {
+ return databaseTransaction(async tx => {
+  assertDatabaseActor(actorId, role);
+  const [row] = await tx.$queryRaw<Array<{data: {
+   id: string; assessmentSessionId: string; assessmentDate: string; generatedAt: null;
+   scores: {depression: {score: number; category: string}; anxiety: {score: number; category: string}; stress: {score: number; category: string}; wemwbs: {score: number}};
+   disclaimer: string;
+  }}>>`SELECT wb_guard.web_report(${reportId}::uuid, ${appointmentId ?? null}::uuid) AS data`;
+  return row.data;
+ });
+}

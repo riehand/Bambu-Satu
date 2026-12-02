@@ -1,11 +1,11 @@
 import { createClient } from "@supabase/supabase-js";
 const bucket = "assessment-reports";
 const maxBytes = 5242880;
-export function edgeStorage(url: string, publishableKey: string, token: string) {
+export function edgeStorage(url: string, publishableKey: string, token: string, fetchImpl: typeof fetch = fetch) {
   if (url !== "https://bofoowyzlnfhwcstlmgp.supabase.co" || !publishableKey.startsWith("sb_publishable_")) throw Error("STORAGE_CONFIG");
   const client = createClient(url, publishableKey, { accessToken: async () => token,
     auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
-    global: { fetch: (input, init) => fetch(input, { ...init, redirect: "error", signal: AbortSignal.timeout(15000) }) },
+    global: { fetch: (input, init) => fetchImpl(input, { ...init, redirect: "error", signal: AbortSignal.timeout(15000) }) },
   });
   const key = (id: string) => {
     if (!/^[a-f0-9]{8}-[a-f0-9]{4}-[1-8][a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i.test(id)) throw Error("REPORT_ID");
@@ -18,7 +18,11 @@ export function edgeStorage(url: string, publishableKey: string, token: string) 
         || data.allowed_mime_types?.length !== 1 || data.allowed_mime_types[0] !== "application/pdf") throw Error("PRIVATE_BUCKET_REQUIRED");
     },
     async download(id: string) {
-      const { data, error } = await client.storage.from(bucket).download(key(id));
+      const { data, error } = await client.storage.from(bucket).download(
+        key(id),
+        { cacheNonce: crypto.randomUUID() },
+        { cache: "no-store" },
+      );
       if (error) {
         const e = error as { status?: number; statusCode?: string; code?: string };
         if (Number(e.status ?? e.statusCode) === 404 || ["NoSuchKey", "NotFound"].includes(e.code ?? "")) return null;

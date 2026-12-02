@@ -27,11 +27,10 @@ async function setEnabled(value) {
 try {
   if (process.argv[2] !== '--approved-worker-revocation-redeploy' || !token) throw Error('EXPLICIT_DEPLOY_APPROVAL_REQUIRED');
   const worker = (await api('/functions')).find(f => f.slug === slug);
-  // v4 was recorded at the prior acceptance's flag-disable timestamp (v3 deploy).
-  // Pin the read-only verified current artifact; never silently overwrite a later revision.
-  if (worker?.version !== 4 || worker.status !== 'ACTIVE' || worker.updated_at !== 1795879752526) throw Error('WORKER_DRIFT');
+  // Pin the read-only verified current v7 artifact; never silently overwrite a later revision.
+  if (worker?.version !== 7 || worker.status !== 'ACTIVE' || worker.updated_at !== 1796029051265) throw Error('WORKER_DRIFT');
   const bodyCheck = await fetch(`https://api.supabase.com/v1/projects/${ref}/functions/${slug}/body`, { headers: { Authorization: `Bearer ${token}` }, redirect: 'error', signal: AbortSignal.timeout(20000) });
-  if (!bodyCheck.ok || createHash('sha256').update(Buffer.from(await bodyCheck.arrayBuffer())).digest('hex') !== 'bba3a78e7f008ea40e9d0c398d1059ec0742548372adaeb09a4e8d3a4b20f6a4') throw Error('WORKER_ARTIFACT_DRIFT');
+  if (!bodyCheck.ok || createHash('sha256').update(Buffer.from(await bodyCheck.arrayBuffer())).digest('hex') !== 'e1e91f831bfc4fe7378c2da775e4256fa655518896404161a7fe98bee2195c67') throw Error('WORKER_ARTIFACT_DRIFT');
   const url = new URL(process.env.DIRECT_URL);
   if (url.hostname !== 'aws-0-ap-south-1.pooler.supabase.com' || url.port !== '5432' || decodeURIComponent(url.username) !== `postgres.${ref}`) throw Error('TARGET');
   db = postgres({ host: url.hostname, port: 5432, database: 'postgres', username: decodeURIComponent(url.username), password: decodeURIComponent(url.password),
@@ -63,8 +62,21 @@ try {
   }
   const [fixtureAfter] = await db`SELECT count(*)::integer AS count FROM storage.objects WHERE bucket_id='assessment-reports' AND name='reports/d8b5b4bd-a628-4c55-b34d-8f62d95e7a7f.pdf'`;
   out.fixtureStillExists = fixtureAfter.count === 1;
-  // Do not turn an arbitrary 404 or timeout into a PASS. Correlate HTTP and commit evidence.
-  out.status = 'EVIDENCE_READY_REVIEW_AUTHORIZATION_DENIAL';
+  const denialEvent = out.events.find(e => e.step === 'READ' && e.attempt > 0 && e.http !== 200);
+  const committedAt = out.disable?.afterCommit ? Date.parse(out.disable.afterCommit) : NaN;
+  const deniedAt = denialEvent?.at ? Date.parse(denialEvent.at) : NaN;
+  const correlated = Boolean(
+    denialEvent &&
+    [400, 403].includes(denialEvent.http) &&
+    denialEvent.jwtUnexpired === true &&
+    denialEvent.hasCacheNonce === true &&
+    denialEvent['cf-cache-status'] !== 'HIT' &&
+    out.fixtureStillExists &&
+    Number.isFinite(committedAt) && Number.isFinite(deniedAt) && deniedAt >= committedAt &&
+    out.events.some(e => e.step === 'PROBE_COMPLETE_LOGOUT_PASS')
+  );
+  // Do not turn an arbitrary 404 or timeout into a PASS. Correlate HTTP, cache, object existence, JWT, and commit evidence.
+  out.status = correlated ? 'REVOCATION_CORRELATED_PASS' : 'EVIDENCE_READY_REVIEW_AUTHORIZATION_DENIAL';
 } catch(e) { out.status = 'BLOCKED'; out.error = /^[A-Z_0-9]+$/.test(e.message) ? e.message : 'SANITIZED_ERROR'; }
 finally {
   if (touched) { try { await setEnabled(false); out.finalMachine = 'DISABLED_VERIFIED'; } catch { out.finalMachine = 'UNKNOWN'; } }

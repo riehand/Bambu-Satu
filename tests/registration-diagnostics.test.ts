@@ -76,26 +76,17 @@ it("identifies client initialization failure", async () => {
   expect(mocks.signUp).not.toHaveBeenCalled();
 });
 
-it("diagnoses the verified runtime credential failure safely", async () => {
-  mocks.findUnique.mockRejectedValue(Object.assign(new Error("password authentication failed; DO_NOT_LOG_CONNECTION_STRING"), { name: "PrismaClientInitializationError" }));
+it("registers without privileged Prisma preflight", async () => {
+  mocks.findUnique.mockRejectedValue(
+    new Error("Private database must not be queried")
+  );
+
   const response = await POST(request());
-  expect(response.status).toBe(503);
-  expect(diagnostic()).toMatchObject({ stage: "PRISMA_PREFLIGHT", prismaFailure: "initialization", prismaReason: "DATABASE_AUTHENTICATION_REJECTED" });
-  expect((await response.text()).includes("DO_NOT_LOG")).toBe(false);
-  expect(JSON.stringify(vi.mocked(console.error).mock.calls).includes("DO_NOT_LOG")).toBe(false);
-  expect(mocks.signUp).not.toHaveBeenCalled();
-});
 
-it.each(["P2021", "P2022"])("diagnoses Prisma schema mismatch %s", async code => {
-  mocks.findUnique.mockRejectedValue(Object.assign(new Error("missing table/column"), { name: "PrismaClientKnownRequestError", code }));
-  expect((await POST(request())).status).toBe(503);
-  expect(diagnostic()).toMatchObject({ stage: "PRISMA_PREFLIGHT", errorCode: code, prismaFailure: "query", prismaReason: "DATABASE_SCHEMA_MISMATCH" });
-});
-
-it("diagnoses Prisma client validation errors", async () => {
-  mocks.findUnique.mockRejectedValue(Object.assign(new Error("outdated client"), { name: "PrismaClientValidationError" }));
-  expect((await POST(request())).status).toBe(503);
-  expect(diagnostic()).toMatchObject({ stage: "PRISMA_PREFLIGHT", errorName: "PrismaClientValidationError" });
+  expect(response.status).toBe(202);
+  expect(mocks.signUp).toHaveBeenCalledOnce();
+  expect(mocks.findUnique).not.toHaveBeenCalled();
+  expect(console.error).not.toHaveBeenCalled();
 });
 
 it.each([
@@ -134,11 +125,31 @@ it.each([
   expect(mocks.signUp).not.toHaveBeenCalled();
 });
 
-it("keeps institutional-ID conflicts separate from dependency failures", async () => {
-  mocks.findUnique.mockResolvedValue({ id: "existing-id" });
-  expect((await POST(request())).status).toBe(409);
-  expect(mocks.signUp).not.toHaveBeenCalled();
-  expect(console.error).not.toHaveBeenCalled();
+it("safely handles an authoritative signup rejection", async () => {
+  mocks.signUp.mockResolvedValue({
+    data: null,
+    error: {
+      name: "AuthApiError",
+      code: "unexpected_failure",
+      status: 500,
+      message: "PRIVATE_TRIGGER_FAILURE",
+    },
+  });
+
+  const response = await POST(request());
+
+  expect(response.status).toBe(503);
+  expect(mocks.signUp).toHaveBeenCalledOnce();
+  expect(mocks.findUnique).not.toHaveBeenCalled();
+
+  expect(await response.text()).not.toContain(
+    "PRIVATE_TRIGGER_FAILURE"
+  );
+
+  expect(diagnostic()).toMatchObject({
+    stage: "SUPABASE_SIGNUP",
+    errorCode: "unexpected_failure",
+  });
 });
 
 it("does not return success for an unexpected response shape", async () => {

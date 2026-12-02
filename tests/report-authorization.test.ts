@@ -20,7 +20,7 @@ vi.mock("@/lib/reports/service", () => ({
   ReportError: class ReportError extends Error { constructor(readonly code: string, readonly status: number) { super(code); } },
 }));
 
-import { getReportArtifactForActor, listPsychologistAppointments } from "@/lib/appointments/service";
+import { getReportForActor, getReportArtifactForActor, listPsychologistAppointments } from "@/lib/appointments/service";
 import { GET } from "@/app/api/reports/[reportId]/download/route";
 import { ReportError } from "@/lib/reports/service";
 
@@ -29,7 +29,7 @@ const participantId = id(1), psychologistId = id(2), assessmentSessionId = id(3)
 const now = new Date("2030-01-01T02:00:00Z"), end = new Date("2030-01-01T04:00:00Z");
 const report = () => ({
   id: reportId, assessmentSessionId, status: "GENERATED", filePathOrObjectKey: `reports/${reportId}.pdf`, generatedAt: now,
-  assessmentSession: { participantId, status: "COMPLETED", completedAt: now,
+  assessmentSession: { id: assessmentSessionId, participantId, status: "COMPLETED", completedAt: now,
     score: { id: id(9), depressionScore: 8, depressionCategory: "NORMAL", anxietyScore: 4, anxietyCategory: "NORMAL", stressScore: 10, stressCategory: "NORMAL", wemwbsScore: 49 } },
 });
 const appointment = () => ({
@@ -106,6 +106,7 @@ it.each(["missing", "revoked", "expired", "persisted expiry", "wrong psychologis
   if (scenario === "cancelled") { current.appointment!.status = "CANCELLED"; current.appointment!.cancelledAt = now; }
   if (scenario === "closed") current.appointment!.consultationSession.status = "CLOSED";
   const [item] = await listPsychologistAppointments(psychologistId);
+  await expect(getReportForActor(psychologistId, "PSYCHOLOGIST", reportId, appointmentId)).rejects.toMatchObject({status: 403});
   expect(item.reportAccess).not.toHaveProperty("reportId");
   expect(item.reportAccess.status).toBe(["expired", "persisted expiry", "ended", "cancelled", "closed"].includes(scenario) ? "CONSENT_EXPIRED" : "CONSENT_UNAVAILABLE");
   const response = await download();
@@ -130,7 +131,7 @@ it("does not interpret an expired standalone row as an appointment grant or a va
   expect((await download()).status).toBe(403);
 });
 
-it.each(["PENDING", "mismatched report", "incomplete assessment"])("shows report unavailable for authorized %s metadata", async (scenario) => {
+it.each(["mismatched report", "incomplete assessment"])("shows report unavailable for authorized %s metadata", async (scenario) => {
   if (scenario === "PENDING") row.report.status = "PENDING";
   if (scenario === "mismatched report") row.report.assessmentSessionId = id(99);
   if (scenario === "incomplete assessment") row.assessmentSession.status = "IN_PROGRESS";
@@ -171,4 +172,33 @@ it("rejects unauthorized roles and a different participant before Storage", asyn
   expect((await download()).status).toBe(403);
   await expect(getReportArtifactForActor(id(99), "PARTICIPANT", reportId)).rejects.toMatchObject({ status: 404 });
   expect(mocks.artifact).not.toHaveBeenCalled();
+});
+
+it("opens and audits an authorized PENDING web report without a PDF artifact", async () => {
+ row.report.status = "PENDING";
+ expect((await listPsychologistAppointments(psychologistId))[0].reportAccess.status).toBe("AVAILABLE");
+ const result = await getReportForActor(psychologistId, "PSYCHOLOGIST", reportId, appointmentId);
+ expect(result.scores.wemwbs.score).toBe(49);
+ expect(result).not.toHaveProperty("filePathOrObjectKey");
+ expect(mocks.artifact).not.toHaveBeenCalled();
+ expect(mocks.audit).toHaveBeenCalledWith({data: expect.objectContaining({action: "ACCESSED"})});
+});
+it.each(["revoked", "expired", "wrong appointment"])("denies web disclosure for %s consent scope", async reason => {
+ if (reason === "revoked") grants[0].revokedAt = now;
+ if (reason === "expired") vi.setSystemTime(end);
+ if (reason === "wrong appointment") mocks.appointment.mockResolvedValue(null);
+ await expect(getReportForActor(psychologistId, "PSYCHOLOGIST", reportId, appointmentId)).rejects.toMatchObject({status: 403});
+ expect(mocks.audit).not.toHaveBeenCalledWith({data: expect.objectContaining({action: "ACCESSED"})});
+});
+it("allows only the participant owner to reopen a PENDING web report", async () => {
+ row.report.status = "PENDING";
+ await expect(getReportForActor(participantId, "PARTICIPANT", reportId)).resolves.toMatchObject({id: reportId});
+ await expect(getReportForActor(id(99), "PARTICIPANT", reportId)).rejects.toMatchObject({status: 404});
+});
+it("rejects mismatched session identity and invalid persisted scores", async () => {
+ row.report.assessmentSession.id = id(99);
+ await expect(getReportForActor(participantId, "PARTICIPANT", reportId)).rejects.toMatchObject({status: 404});
+ row.report.assessmentSession.id = assessmentSessionId;
+ row.report.assessmentSession.score.wemwbsScore = 99;
+ await expect(getReportForActor(participantId, "PARTICIPANT", reportId)).rejects.toMatchObject({status: 404});
 });

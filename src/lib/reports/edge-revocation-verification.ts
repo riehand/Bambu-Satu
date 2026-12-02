@@ -1,8 +1,11 @@
 // Operator-only, read-only revocation probe for one existing nonclinical artifact.
-// No upload, refresh, arbitrary path, signed URL, or credential in evidence.
+// Uses production edgeStorage.download() (cacheNonce + no-store); never leaks JWT, secret, or PDF bytes.
 import { Buffer } from "node:buffer";
 import { withMachineToken, type MachineConfig } from "./edge-machine-auth";
-const path = "assessment-reports/reports/d8b5b4bd-a628-4c55-b34d-8f62d95e7a7f.pdf";
+import { edgeStorage } from "./edge-storage";
+
+const fixtureId = "d8b5b4bd-a628-4c55-b34d-8f62d95e7a7f";
+
 export function verifyEdgeRevocation(machine: MachineConfig) {
   const encoder = new TextEncoder();
   return new Response(new ReadableStream({
@@ -11,39 +14,56 @@ export function verifyEdgeRevocation(machine: MachineConfig) {
       try {
         await withMachineToken(machine, async token => {
           const expires = JSON.parse(Buffer.from(token.split(".")[1], "base64url").toString()).exp;
-          const read = async (fresh: boolean, attempt: number) => {
+          let lastMeta: Record<string, unknown> | null = null;
+          const instrumentedFetch: typeof fetch = async (input, init) => {
             const started = Date.now();
-            const url = new URL(`${machine.url}/storage/v1/object/authenticated/${path}`);
-            // Diagnostic comparison only, not a claimed production revocation fix.
-            if (fresh) url.searchParams.set("cacheNonce", crypto.randomUUID());
-            const response = await fetch(url, { headers: { apikey: machine.publishableKey, Authorization: `Bearer ${token}`,
-              ...(fresh ? { "Cache-Control": "no-cache, no-store" } : {}) },
-              cache: "no-store", redirect: "error", signal: AbortSignal.timeout(10000) });
-            const evidence: Record<string, unknown> = { step: "READ", attempt, mode: fresh ? "CACHE_BYPASS_COMPARISON" : "SAME_URL",
-              http: response.status, durationMs: Date.now() - started, jwtUnexpired: Number.isInteger(expires) && expires > Date.now() / 1000 + 30 };
-            for (const header of ["cf-cache-status", "age", "cache-control", "x-cache"]) evidence[header] = response.headers.get(header);
-            if (!response.ok) {
-              const body = await response.json().catch(() => null);
-              // Error code only, never message/body/token/object contents.
-              if (typeof body?.code === "string" && /^[A-Za-z_]{1,60}$/.test(body.code)) evidence.code = body.code;
-            } else await response.body?.cancel();
-            emit(evidence);
-            return evidence;
-          };
-          const before = await read(false, 0);
-          if (before.http !== 200 || !before.jwtUnexpired) throw Error("BASELINE_READ_FAILED");
-          emit({ step: "READY_FOR_REVOCATION" });
-          for (let attempt = 1; attempt <= 30; attempt++) {
-            await new Promise(resolve => setTimeout(resolve, 1000));
-            const cached = await read(false, attempt);
-            if (!cached.jwtUnexpired) throw Error("JWT_EXPIRED_TEST_INVALID");
-            if (cached.http !== 200) {
-              emit({ step: "SAME_URL_DENIAL_OBSERVED_REQUIRES_OPERATOR_CORRELATION" });
-              return;
+            const reqUrl = new URL(typeof input === "string" ? input : input instanceof URL ? input.href : input.url);
+            const response = await fetch(input, init);
+            const meta: Record<string, unknown> = {
+              http: response.status,
+              durationMs: Date.now() - started,
+              hasCacheNonce: reqUrl.searchParams.has("cacheNonce"),
+              fetchCache: init?.cache ?? null,
+              jwtUnexpired: Number.isInteger(expires) && expires > Math.floor(Date.now() / 1000) + 30,
+            };
+            for (const header of ["cf-cache-status", "age", "cache-control", "x-cache"]) {
+              meta[header] = response.headers.get(header);
             }
-            const fresh = await read(true, attempt);
-            if (fresh.http !== 200) {
-              emit({ step: "CACHE_PATH_DIFFERENCE_OBSERVED_NOT_REVOCATION_PASS" });
+            if (!response.ok) {
+              const body = await response.clone().json().catch(() => null);
+              if (typeof body?.code === "string" && /^[A-Za-z_]{1,60}$/.test(body.code)) meta.code = body.code;
+            }
+            lastMeta = meta;
+            return response;
+          };
+
+          const storage = edgeStorage(machine.url, machine.publishableKey, token, instrumentedFetch);
+          const readOnce = async (attempt: number) => {
+            lastMeta = null;
+            let bytesLength = 0;
+            let outcome = "OK";
+            try {
+              const bytes = await storage.download(fixtureId);
+              if (!bytes || bytes.length < 100) outcome = "MISSING_OR_DENIED";
+              else bytesLength = bytes.length;
+            } catch (err) {
+              outcome = err instanceof Error && /^[A-Z_]{1,60}$/.test(err.message) ? err.message : "READ_ERROR";
+            }
+            const event = { step: "READ", attempt, outcome, bytesLength, ...(lastMeta ?? {}) };
+            emit(event);
+            return event as Record<string, unknown>;
+          };
+
+          const before = await readOnce(0);
+          if (before.http !== 200 || before.outcome !== "OK" || !before.jwtUnexpired) throw Error("BASELINE_READ_FAILED");
+          emit({ step: "READY_FOR_REVOCATION" });
+
+          for (let attempt = 1; attempt <= 15; attempt++) {
+            await new Promise(resolve => setTimeout(resolve, 1000));
+            const after = await readOnce(attempt);
+            if (!after.jwtUnexpired) throw Error("JWT_EXPIRED_TEST_INVALID");
+            if (after.http !== 200) {
+              emit({ step: "DENIAL_OBSERVED_REQUIRES_CORRELATION", attempt, http: after.http, code: after.code ?? null, cfCacheStatus: after["cf-cache-status"] ?? null });
               return;
             }
           }

@@ -1,0 +1,22 @@
+# Stage 8 — Restricted read gateway (local candidate)
+
+**LOCAL SYNTHETIC ONLY. No migration, no hosted access or approval.** Requires the Stage 7 test fixture, existing Stage 2 contract, PGlite with bundled pgcrypto (repository package.json at 6271c2c uses ^0.5.11). No package changes needed if installed version supports that extension.
+
+## Design
+
+- `wb_chatbot.read_assessment_v1(payload text, signature text)` returns the existing strict AssessmentResultV1 shape. `PENDING` is accepted independently of PDF. A dedicated NOLOGIN owner has narrow column grants, RLS policies for the owner only, and the ability to lock user/grant rows, never direct access by `chatbot_app` to the source tables or key. Fixture policies are intentionally for an isolated owner; production policies and schema/role ownership must be reviewed separately.
+- Backend connection identity (`session_user = chatbot_app`) is necessary but not sufficient. HMAC-SHA256 verifies the exact UTF-8 payload using a private 32-byte key. Signature includes audience, verified subject, session/report, recipient, purpose, scope, backend PID, transaction ID and a maximum 30-second assertion lifetime. The 30 seconds is assertion lifetime, **not consent duration**. The test harness creates random synthetic key material per run; there is no production key or signer.
+- Canonical subject must come from a trusted server verifying Supabase Auth, never a caller-supplied UUID. A proposed independent signer can issue the proof only after verifying the user token, confirmed identity and authorized machine recipient. Do not reuse the existing website HMAC secret or give the Flutter app a database credential. Agree on signer trust/key rotation/transport and target-specific audience with both teams before production implementation. The synthetic test signer does not verify real JWTs.
+- Gateway locks active participant then matching open grant. Validate expiry with the database clock, owned COMPLETED session, exact report association, allowed report status, valid scores and matching DASS categories. UTC timestamp follows existing Prisma `timestamp without time zone` UTC convention. Return only contract fields. Insert ACCESSED audit atomically. No raw answers, profile data, PDF storage keys or URLs.
+- Future revoke gateway must lock in the same order. Backend must commit successfully before returning result; no cached authorization/results. A new transaction cannot reuse a previous signed assertion. Same-transaction repeated reads can produce additional access events; not a one-time nonce system. Local tests do not prove real multi-connection concurrency or end-to-end signer auth. Denials fail closed but are not yet durably audited (exceptions roll back transaction). Audit insert failure prevents result disclosure. Downstream copies after revocation and deletion/retention still require agreement.
+
+## Install and run
+
+From Bambu-Satu root, extract without overwrite. Run `npx vitest run tests/chatbot-restricted-gateway-stage8.test.ts --reporter=verbose`. No Docker, hosted database, or real user data. 11 test cases are defined. All paths are new. Stage 7 stays unchanged.
+
+## Remaining release work
+
+1. Confirm with chatbot team backend stack, actual server-side Supabase Auth verification, independent signer responsibility and protected credentials. Confirm the actual contract fields, including legacy PDF status if needed; purpose and sharing consent duration/wording, LLM provider/retention, withdrawal and institutional approval.
+2. Implement grant/revoke UI + authenticated website gateway with explicit consent (separate from psychologist and assessment-processing consent), audit and expiry policy; ensure read/revoke serialization. Stage 7 currently tests only owner-driven synthetic transitions.
+3. Convert local fixtures into reviewed production SQL using actual `wb_chatbot` owner/roles and narrow RLS, new signing key isolated from website, real hosted preflight, and reviewed recovery. Do not copy fixture DDL to production. Production assessment remains unpublished/inactive pending approval. Existing `chatbot.*` schema is out of scope.
+4. Functional acceptance with synthetic users in approved environment, including two connections, forged identity, revoke/read races, no direct grants, commit failure, denied audit, retention and no clinical data in logs. Deployment is not authorized by passing local tests.

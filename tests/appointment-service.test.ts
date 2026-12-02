@@ -33,7 +33,7 @@ const availabilityId = "00000000-0000-4000-8000-000000000105";
 const appointmentId = "00000000-0000-4000-8000-000000000106";
 const consentId = "00000000-0000-4000-8000-000000000107";
 const futureDate = new Date(Date.now() + 3 * 86400000).toISOString().slice(0, 10);
-const completed = () => ({ id: assessmentSessionId, completedAt: new Date("2026-10-20T00:00:00.000Z"), score: { id: "score" }, report: { id: reportId, assessmentSessionId, status: "GENERATED", filePathOrObjectKey: "private/report.pdf", generatedAt: new Date("2026-10-20T00:01:00.000Z") } });
+const completed = () => ({ id: assessmentSessionId, completedAt: new Date("2026-10-20T00:00:00.000Z"), score: { depressionScore: 8, depressionCategory: "NORMAL", anxietyScore: 4, anxietyCategory: "NORMAL", stressScore: 10, stressCategory: "NORMAL", wemwbsScore: 49 }, report: { id: reportId, assessmentSessionId, status: "GENERATED", filePathOrObjectKey: "private/report.pdf", generatedAt: new Date("2026-10-20T00:01:00.000Z") } });
 const slot = (date = futureDate) => ({ id: availabilityId, psychologist_id: psychologistId, availability_date: new Date(`${date}T00:00:00.000Z`), session_type: "MORNING", status: "AVAILABLE" });
 const request = (reportConsent = true) => ({ psychologistId, assessmentSessionId, reportId, availabilityId, reportConsent, participantNote: "Discuss coping skills." });
 
@@ -82,11 +82,11 @@ it("requires the client's report reference to match the server-resolved latest a
   expect(mocks.slotUpdate).not.toHaveBeenCalled();
 });
 
-it("refuses PENDING or unusable reports without reserving availability", async () => {
+it("accepts a valid completed web report while PDF remains PENDING", async () => {
   mocks.latest.mockResolvedValue({ ...completed(), report: { ...completed().report, status: "PENDING", filePathOrObjectKey: null, generatedAt: null } });
-  expect(await getBookingContext(participantId)).toMatchObject({ canBook: false, latestAssessment: { reportStatus: "PENDING" } });
-  await expect(createAppointment(participantId, request())).rejects.toMatchObject({ code: "REPORT_NOT_GENERATED", status: 409 });
-  expect(mocks.slotUpdate).not.toHaveBeenCalled();
+  expect(await getBookingContext(participantId)).toMatchObject({ canBook: true, latestAssessment: { reportStatus: "PENDING" } });
+  await expect(createAppointment(participantId, request())).resolves.toMatchObject({ status: "CONFIRMED" });
+  expect(mocks.slotUpdate).toHaveBeenCalledTimes(1);
 });
 
 it("rejects a slot whose fixed Jakarta session has already started", async () => {
@@ -98,7 +98,7 @@ it("rejects a slot whose fixed Jakarta session has already started", async () =>
 
 it("creates an independently scoped standalone grant with no appointment or expiry", async () => {
   mocks.reportFindFirst.mockResolvedValue({ id: reportId, assessmentSessionId, status: "GENERATED", filePathOrObjectKey: "private/report.pdf", generatedAt: new Date() });
-  mocks.scoreFindUnique.mockResolvedValue({ id: "score" });
+  mocks.scoreFindUnique.mockResolvedValue({ depressionScore: 8, depressionCategory: "NORMAL", anxietyScore: 4, anxietyCategory: "NORMAL", stressScore: 10, stressCategory: "NORMAL", wemwbsScore: 49 });
   const standalone = { id: "standalone", consentType: "STANDALONE_REPORT_ACCESS", targetUserId: psychologistId, grantedAt: new Date() };
   mocks.consentCreate.mockResolvedValue(standalone);
   const result = await grantStandaloneConsent(participantId, { assessmentSessionId, reportId, psychologistId, consent: true });
@@ -152,7 +152,7 @@ it("records an earlier lifecycle expiry before a later participant revocation", 
 
 it("evaluates standalone authorization separately when appointment consent is revoked", async () => {
   mocks.reportFindUnique.mockResolvedValue({ id: reportId, assessmentSessionId, status: "GENERATED", filePathOrObjectKey: "private/report.pdf", generatedAt: new Date(), assessmentSession: {
-    participantId, status: "COMPLETED", completedAt: new Date(), score: { depressionScore: 8, depressionCategory: "MILD", anxietyScore: 6, anxietyCategory: "MILD", stressScore: 10, stressCategory: "MILD", wemwbsScore: 49 },
+    id: assessmentSessionId, participantId, status: "COMPLETED", completedAt: new Date(), score: { depressionScore: 8, depressionCategory: "MILD", anxietyScore: 6, anxietyCategory: "MILD", stressScore: 10, stressCategory: "MILD", wemwbsScore: 49 },
   } });
   mocks.queryRaw.mockImplementation((strings: TemplateStringsArray) => strings.join("").includes("STANDALONE_REPORT_ACCESS") ? [{ id: "standalone" }] : []);
   mocks.consentFindMany.mockResolvedValue([{ id: "standalone", consentType: "STANDALONE_REPORT_ACCESS", participantId, reportId, assessmentSessionId, targetUserId: psychologistId, appointmentId: null, expiresAt: null, expiredAt: null, revokedAt: null }]);
@@ -165,7 +165,7 @@ it("evaluates standalone authorization separately when appointment consent is re
 
 it("authorizes an assigned psychologist through an exact active appointment grant", async () => {
   mocks.reportFindUnique.mockResolvedValue({ id: reportId, assessmentSessionId, status: "GENERATED", filePathOrObjectKey: "private/report.pdf", generatedAt: new Date(), assessmentSession: {
-    participantId, status: "COMPLETED", completedAt: new Date(), score: { depressionScore: 8, depressionCategory: "MILD", anxietyScore: 6, anxietyCategory: "MILD", stressScore: 10, stressCategory: "MILD", wemwbsScore: 49 },
+    id: assessmentSessionId, participantId, status: "COMPLETED", completedAt: new Date(), score: { depressionScore: 8, depressionCategory: "MILD", anxietyScore: 6, anxietyCategory: "MILD", stressScore: 10, stressCategory: "MILD", wemwbsScore: 49 },
   } });
   mocks.queryRaw.mockImplementation((strings: TemplateStringsArray) => strings.join("").includes("APPOINTMENT_REPORT_ACCESS") ? [{ id: "appointment-grant" }] : []);
   mocks.consentFindMany.mockResolvedValue([{ id: "appointment-grant", participantId, reportId, assessmentSessionId, targetUserId: psychologistId, consentType: "APPOINTMENT_REPORT_ACCESS", appointmentId, expiresAt: new Date(Date.now() + 86400000), expiredAt: null, revokedAt: null, appointment: {
@@ -178,7 +178,7 @@ it("authorizes an assigned psychologist through an exact active appointment gran
 
 it("denies appointment-linked report access at or after its server-enforced scheduled end", async () => {
   mocks.reportFindUnique.mockResolvedValue({ id: reportId, assessmentSessionId, status: "GENERATED", filePathOrObjectKey: "private/report.pdf", generatedAt: new Date(), assessmentSession: {
-    participantId, status: "COMPLETED", completedAt: new Date(), score: { depressionScore: 8, depressionCategory: "MILD", anxietyScore: 6, anxietyCategory: "MILD", stressScore: 10, stressCategory: "MILD", wemwbsScore: 49 },
+    id: assessmentSessionId, participantId, status: "COMPLETED", completedAt: new Date(), score: { depressionScore: 8, depressionCategory: "MILD", anxietyScore: 6, anxietyCategory: "MILD", stressScore: 10, stressCategory: "MILD", wemwbsScore: 49 },
   } });
   mocks.queryRaw.mockImplementation((strings: TemplateStringsArray) => strings.join("").includes("APPOINTMENT_REPORT_ACCESS") ? [{ id: "expired" }] : []);
   mocks.consentFindMany.mockResolvedValue([{ id: "expired", participantId, reportId, assessmentSessionId, targetUserId: psychologistId, consentType: "APPOINTMENT_REPORT_ACCESS", appointmentId, grantedAt: new Date("1999-01-01T00:00:00Z"), expiresAt: new Date("2000-01-01T00:00:00Z"), expiredAt: null, revokedAt: null, appointment: {
@@ -195,7 +195,7 @@ it("denies appointment-linked report access at or after its server-enforced sche
 it("records psychologist early closure as one USER expiry event and denies access", async () => {
   const endedAt = new Date(Date.now() - 1000);
   mocks.reportFindUnique.mockResolvedValue({ id: reportId, assessmentSessionId, status: "GENERATED", filePathOrObjectKey: "private/report.pdf", generatedAt: new Date(), assessmentSession: {
-    participantId, status: "COMPLETED", completedAt: new Date(), score: { depressionScore: 8, depressionCategory: "MILD", anxietyScore: 6, anxietyCategory: "MILD", stressScore: 10, stressCategory: "MILD", wemwbsScore: 49 },
+    id: assessmentSessionId, participantId, status: "COMPLETED", completedAt: new Date(), score: { depressionScore: 8, depressionCategory: "MILD", anxietyScore: 6, anxietyCategory: "MILD", stressScore: 10, stressCategory: "MILD", wemwbsScore: 49 },
   } });
   mocks.queryRaw.mockImplementation((strings: TemplateStringsArray) => strings.join("").includes("APPOINTMENT_REPORT_ACCESS") ? [{ id: "early-close" }] : []);
   mocks.consentFindMany.mockResolvedValue([{ id: "early-close", participantId, reportId, assessmentSessionId, targetUserId: psychologistId, consentType: "APPOINTMENT_REPORT_ACCESS", appointmentId, grantedAt: new Date(Date.now() - 86400000), expiresAt: new Date(Date.now() + 86400000), expiredAt: null, revokedAt: null, appointment: {
@@ -210,7 +210,7 @@ it("records psychologist early closure as one USER expiry event and denies acces
 
 it("uses a matching standalone grant independently after appointment consent expires", async () => {
   mocks.reportFindUnique.mockResolvedValue({ id: reportId, assessmentSessionId, status: "GENERATED", filePathOrObjectKey: "private/report.pdf", generatedAt: new Date(), assessmentSession: {
-    participantId, status: "COMPLETED", completedAt: new Date(), score: { depressionScore: 8, depressionCategory: "MILD", anxietyScore: 6, anxietyCategory: "MILD", stressScore: 10, stressCategory: "MILD", wemwbsScore: 49 },
+    id: assessmentSessionId, participantId, status: "COMPLETED", completedAt: new Date(), score: { depressionScore: 8, depressionCategory: "MILD", anxietyScore: 6, anxietyCategory: "MILD", stressScore: 10, stressCategory: "MILD", wemwbsScore: 49 },
   } });
   mocks.queryRaw.mockImplementation((strings: TemplateStringsArray) => strings.join("").includes("APPOINTMENT_REPORT_ACCESS") ? [{ id: "expired" }] : [{ id: "standalone" }]);
   mocks.consentFindMany.mockResolvedValue([
@@ -229,7 +229,7 @@ it("uses a matching standalone grant independently after appointment consent exp
 
 it("does not record report access for a PENDING report even if a matching grant exists", async () => {
   mocks.reportFindUnique.mockResolvedValue({ id: reportId, assessmentSessionId, status: "PENDING", filePathOrObjectKey: null, generatedAt: null, assessmentSession: {
-    participantId, status: "COMPLETED", completedAt: new Date(), score: { depressionScore: 8, depressionCategory: "MILD", anxietyScore: 6, anxietyCategory: "MILD", stressScore: 10, stressCategory: "MILD", wemwbsScore: 49 },
+    id: assessmentSessionId, participantId, status: "COMPLETED", completedAt: new Date(), score: { depressionScore: 8, depressionCategory: "MILD", anxietyScore: 6, anxietyCategory: "MILD", stressScore: 10, stressCategory: "MILD", wemwbsScore: 49 },
   } });
   mocks.queryRaw.mockImplementation((strings: TemplateStringsArray) => strings.join("").includes("APPOINTMENT_REPORT_ACCESS") ? [{ id: "appointment-grant" }] : []);
   mocks.consentFindMany.mockResolvedValue([{ id: "appointment-grant", participantId, reportId, assessmentSessionId, targetUserId: psychologistId, consentType: "APPOINTMENT_REPORT_ACCESS", appointmentId, expiresAt: new Date(Date.now() + 86400000), expiredAt: null, revokedAt: null, appointment: {
@@ -242,9 +242,16 @@ it("does not record report access for a PENDING report even if a matching grant 
 
 it("allows the authenticated owner to retrieve generated artifact metadata without psychologist consent", async () => {
   mocks.reportFindUnique.mockResolvedValue({ id: reportId, assessmentSessionId, status: "GENERATED", filePathOrObjectKey: `reports/${reportId}.pdf`, generatedAt: new Date(), assessmentSession: {
-    participantId, status: "COMPLETED", completedAt: new Date(), score: { depressionScore: 8, depressionCategory: "MILD", anxietyScore: 6, anxietyCategory: "MILD", stressScore: 10, stressCategory: "MILD", wemwbsScore: 49 },
+    id: assessmentSessionId, participantId, status: "COMPLETED", completedAt: new Date(), score: { depressionScore: 8, depressionCategory: "MILD", anxietyScore: 6, anxietyCategory: "MILD", stressScore: 10, stressCategory: "MILD", wemwbsScore: 49 },
   } });
   const result = await getReportArtifactForActor(participantId, "PARTICIPANT", reportId);
   expect(result.filePathOrObjectKey).toBe(`reports/${reportId}.pdf`);
   expect(mocks.transaction).not.toHaveBeenCalled();
+});
+
+it("never reserves a slot when the persisted official score is missing or invalid", async () => {
+ mocks.latest.mockResolvedValue({...completed(), score: null});
+ expect((await getBookingContext(participantId)).canBook).toBe(false);
+ await expect(createAppointment(participantId, request())).rejects.toMatchObject({code: "ASSESSMENT_REQUIRED"});
+ expect(mocks.slotUpdate).not.toHaveBeenCalled();
 });

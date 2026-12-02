@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { ReportFileDownload } from "@/components/reports/file-download";
 import type { AppointmentReportAccess } from "@/lib/reports/contracts";
 import { SharedReport } from "./shared-report";
 import { AppointmentDetails } from "@/components/appointments/details";
@@ -18,8 +17,7 @@ const indonesiaTime = (value: string) => new Intl.DateTimeFormat("id-ID", { date
 function ReportAccess({ access, appointmentId }: { access: AppointmentReportAccess; appointmentId: string }) {
   if (access.status === "AVAILABLE") return <div>
     <p>Akses laporan tersedia{access.consentType === "STANDALONE_REPORT_ACCESS" ? " melalui persetujuan mandiri" : ""}.</p>
-    <SharedReport key={access.reportId} reportId={access.reportId}/>
-    <ReportFileDownload reportId={access.reportId} appointmentId={appointmentId} className="ph-button"/>
+    <SharedReport key={`${appointmentId}:${access.reportId}`} reportId={access.reportId} appointmentId={appointmentId}/>
   </div>;
   return <p>{access.status === "CONSENT_EXPIRED" ? "Persetujuan akses laporan telah berakhir."
     : access.status === "REPORT_UNAVAILABLE" ? "Laporan belum tersedia."

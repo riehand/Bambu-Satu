@@ -14,7 +14,8 @@ Deno.serve(createEdgeWorkerHandler({
  requestToken: required('WELLBEING_PDF_WORKER_TOKEN'), signingKey: required('WELLBEING_PDF_SIGNING_KEY'),
  machine: {url:'https://bofoowyzlnfhwcstlmgp.supabase.co', publishableKey:required('WELLBEING_AUTH_PUBLISHABLE_KEY'),
  subject:required('WELLBEING_STORAGE_WORKER_SUB'), email:required('WELLBEING_STORAGE_WORKER_EMAIL'), password:required('WELLBEING_STORAGE_WORKER_PASSWORD')},
- fonts: {regular:decode(${JSON.stringify(fonts[0])}), bold:decode(${JSON.stringify(fonts[1])})}
+ fonts: {regular:decode(${JSON.stringify(fonts[0])}), bold:decode(${JSON.stringify(fonts[1])})},
+ verification: {enabled:Deno.env.get('WELLBEING_PDF_VERIFICATION_ENABLED')==='true', token:Deno.env.get('WELLBEING_PDF_VERIFICATION_TOKEN')??''}
 }));` }, outfile: 'build/edge-worker/index.js', bundle: true, format: 'esm',
   platform: 'neutral', target: 'es2022', minify: true, mainFields: ['module', 'main'],
   external: ['node:*', 'npm:postgres@3.4.7'],

@@ -1,6 +1,6 @@
 import "server-only";
 import type { User } from "@prisma/client";
-import { gatewayMode, hasDatabaseRequest, withVerifiedDatabaseRequest, DalError } from "@/lib/dal/context";
+import { gatewayMode, hasDatabaseRequest, withVerifiedDatabaseRequest, verifiedDatabaseSubject, DalError } from "@/lib/dal/context";
 import { redirect, unstable_rethrow } from "next/navigation";
 import { connection } from "next/server";
 import { createClient } from "@/lib/supabase/server";
@@ -20,15 +20,22 @@ export async function getCurrentProfile() {
 
 async function readCurrentProfile() {
   const supabase = await createClient();
-  const { data, error } = await supabase.auth.getUser();
-  if (error || !data.user || !data.user.email_confirmed_at) throw new AuthError("unauthenticated");
+  // Hosted DAL already verified getUser at the request boundary. Never trust getSession alone.
+  let verifiedId: string;
+  if (gatewayMode()) {
+    verifiedId = verifiedDatabaseSubject();
+  } else {
+    const { data, error } = await supabase.auth.getUser();
+    if (error || !data.user || !data.user.email_confirmed_at) throw new AuthError("unauthenticated");
+    verifiedId = data.user.id;
+  }
   const profile = gatewayMode() ? await prisma.user.findUnique({
-    where: { id: data.user.id },
+    where: { id: verifiedId },
     select: {
       id: true, fullName: true, email: true, phoneNumber: true,
       institutionalId: true, userType: true, role: true, isActive: true,
     },
-  }) : await readSessionProfile(supabase, data.user.id);
+  }) : await readSessionProfile(supabase, verifiedId);
   if (!profile || !isAppRole(profile.role)) throw new AuthError("profile");
   if (!profile.isActive) throw new AuthError("inactive");
   return profile;

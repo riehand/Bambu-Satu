@@ -51,6 +51,12 @@ export async function withVerifiedDatabaseRequest<T>(auth:Auth,work:()=>Promise<
  if(error||!data.user?.email_confirmed_at)throw new DalError("AUTH_REQUIRED");
  return requests.run({id:data.user.id,verifiedAt:Date.now(),accessToken},work);
 }
+// Reuse only the identity already verified by this request's Auth boundary.
+export function verifiedDatabaseSubject(): string {
+ const request = requests.getStore();
+ if (!state.local || !executionAllowed() || !request || Date.now()-request.verifiedAt>60000) throw new DalError("VERIFIED_REQUEST_REQUIRED");
+ return request.id;
+}
 export function assertDatabaseActor(id:string,role?:string){
  const request=requests.getStore(),tx=transactions.getStore();
  if(!request||request.id!==id||(role&&tx?.role!==role))throw new DalError("FORBIDDEN");
@@ -75,7 +81,7 @@ export async function databaseTransaction<T>(work:(tx:Prisma.TransactionClient)=
    if(process.env.NODE_ENV==="development") console.warn("[WellBeing DAL] Transaction failed", {
     code:error instanceof Prisma.PrismaClientKnownRequestError?error.code:"PRISMA_ERROR",
    });
-   const known=["STALE_REVISION","REPORT_NOT_GENERATED","SLOT_NOT_AVAILABLE","SLOT_START_PASSED","CHECK_INS_REQUIRED","CONSULTATION_ALREADY_STARTED","CONSULTATION_WINDOW_ENDED","CONSULTATION_NOT_OPEN","CONSULTATION_TERMINAL","CONSULTATION_INCONSISTENT","CONSULTATION_POLICY_PENDING","CHAT_CLOSED","IDEMPOTENCY_CONFLICT","INVALID_CURSOR"];
+   const known=["STALE_REVISION","REPORT_NOT_GENERATED","REPORT_NOT_READY","SLOT_NOT_AVAILABLE","SLOT_START_PASSED","CHECK_INS_REQUIRED","CONSULTATION_ALREADY_STARTED","CONSULTATION_WINDOW_ENDED","CONSULTATION_NOT_OPEN","CONSULTATION_TERMINAL","CONSULTATION_INCONSISTENT","CONSULTATION_POLICY_PENDING","CHAT_CLOSED","IDEMPOTENCY_CONFLICT","INVALID_CURSOR"];
    const code=known.find(value=>error.message.includes(value));
    const sqlstate=error instanceof Prisma.PrismaClientKnownRequestError?error.meta?.code:undefined;
    throw new DalError(code??(sqlstate==="42501"?"FORBIDDEN":sqlstate==="23505"?"CONSENT_ALREADY_ACTIVE":"DATABASE_UNAVAILABLE"));

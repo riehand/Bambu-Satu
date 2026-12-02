@@ -1,13 +1,16 @@
 import { Suspense } from "react";
 import Link from "next/link";
-import { requirePageRole, withApplicationDatabase } from "@/lib/auth/session";
+import { AuthError, requirePageRole, withApplicationDatabase } from "@/lib/auth/session";
+import { databaseTransaction, gatewayMode } from "@/lib/dal/context";
+import { redirect, unstable_rethrow } from "next/navigation";
+import { connection } from "next/server";
 import { ServiceUnavailable } from "@/components/service-unavailable";
 import { listPsychologists } from "@/lib/psychologist/service";
 
 type SearchParams = Promise<Record<string, string | string[] | undefined>>;
 
 async function PsychologistsDirectoryContent({ searchParams }: { searchParams: SearchParams }) {
-  await requirePageRole("PARTICIPANT");
+  await connection();
   const params = await searchParams;
   const rawPage = Array.isArray(params.page) ? params.page[0] : params.page;
   const requestedPage = Number(rawPage ?? "1");
@@ -15,8 +18,19 @@ async function PsychologistsDirectoryContent({ searchParams }: { searchParams: S
   const focus = typeof params.focus === "string" ? params.focus.trim().slice(0, 50) : "";
   const language = typeof params.language === "string" ? params.language.trim().slice(0, 50) : "";
   let result;
-  try { result = await withApplicationDatabase(() => listPsychologists({ page, limit: 20, focus: focus || undefined, language: language || undefined })); }
-  catch { return <ServiceUnavailable title="Direktori psikolog belum tersedia" message="Profil dan jadwal belum dapat dimuat. Tidak ada pemesanan yang dilakukan. Silakan coba lagi nanti."/>; }
+  try {
+    const load = async () => {
+      await requirePageRole("PARTICIPANT");
+      return listPsychologists({ page, limit: 20, focus: focus || undefined, language: language || undefined });
+    };
+    result = await withApplicationDatabase(() => gatewayMode()
+      ? databaseTransaction(() => load())
+      : load());
+  } catch (error) {
+    unstable_rethrow(error);
+    if (error instanceof AuthError) redirect(`/auth/login?reason=${error.reason}`);
+    return <ServiceUnavailable title="Direktori psikolog belum tersedia" message="Profil dan jadwal belum dapat dimuat. Tidak ada pemesanan yang dilakukan. Silakan coba lagi nanti."/>;
+  }
   const pageHref = (value: number) => `/participant/psychologists?${new URLSearchParams({ page: String(value), ...(focus ? { focus } : {}), ...(language ? { language } : {}) })}`;
   const pageCount = Math.max(1, Math.ceil(result.total / result.limit));
 

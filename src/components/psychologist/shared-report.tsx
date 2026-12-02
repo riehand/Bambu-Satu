@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState } from "react";
 import { ScoreCards, dateLabel, type Scores } from "@/components/participant/ui";
 type Report = { id: string; assessmentDate: string; scores: { depression: { score: number; category: Scores["depressionCategory"] }; anxiety: { score: number; category: Scores["anxietyCategory"] }; stress: { score: number; category: Scores["stressCategory"] }; wemwbs: { score: number } } };
-export function SharedReport({ reportId }: { reportId: string }) {
+export function SharedReport({ reportId, appointmentId }: { reportId: string; appointmentId?: string }) {
   const [report, setReport] = useState<Report | null>(null), [busy, setBusy] = useState(false), [error, setError] = useState("");
   const current = useRef<AbortController | null>(null);
   useEffect(() => () => current.current?.abort(), []);
@@ -12,7 +12,7 @@ export function SharedReport({ reportId }: { reportId: string }) {
     const controller = new AbortController(); current.current = controller;
     setBusy(true); setError(""); setReport(null);
     try {
-      const response = await fetch(`/api/reports/${encodeURIComponent(reportId)}`, { cache: "no-store", signal: controller.signal });
+      const response = await fetch(`/api/reports/${encodeURIComponent(reportId)}${appointmentId ? `?appointmentId=${encodeURIComponent(appointmentId)}` : ""}`, { cache: "no-store", signal: controller.signal });
       const body = await response.json();
       if (!response.ok || !body.success || body.data?.id !== reportId || !body.data?.scores?.wemwbs) throw new Error("Laporan belum dapat dibuka atau izin sudah tidak berlaku. Coba muat ulang daftar janji.");
       if (!controller.signal.aborted) setReport(body.data);
