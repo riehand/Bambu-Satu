@@ -120,7 +120,7 @@ export function AdminConsole({ today, from }: { today: string; from: string }) {
   if (tab !== "overview" && tab !== "monitor") params.set("limit", "10");
   if (cursor && tab !== "overview" && tab !== "monitor") params.set("cursor", cursor);
   const url = `/api/admin/${tab}?${params}`, paging = { onNext: setCursor, onFirst: () => setCursor("") };
-  return <main className="admin-console"><h1>Operasional KKA</h1><p>Ringkasan layanan dan pengelolaan jadwal WellBeing Hub.</p><div className="admin-notice">Indikator kesehatan mental dinonaktifkan sampai ambang privasi dan aturan pengungkapan disetujui. Tidak ada akses otomatis ke hasil individual, PDF atau chat.</div>
+  return <main className="admin-console"><h1>Operasional WellBeing Hub</h1><p>Ringkasan layanan dan pengelolaan jadwal WellBeing Hub.</p><div className="admin-notice">Indikator kesehatan mental dinonaktifkan sampai ambang privasi dan aturan pengungkapan disetujui. Tidak ada akses otomatis ke hasil individual, PDF atau chat.</div>
     <nav aria-label="Navigasi administrator">{tabs.map(item => <button key={item.key} type="button" aria-current={tab === item.key ? "page" : undefined} onClick={() => changeTab(item.key)}>{item.label}</button>)}</nav>
     {!["periods", "users", "audit"].includes(tab) && <form key={tab} className="admin-filters" onSubmit={apply}><label>Dari tanggal<input name="from" type="date" required defaultValue={filters.from}/></label><label>Sampai tanggal<input name="to" type="date" required defaultValue={filters.to}/></label>
       {(tab === "overview" || tab === "appointments") && <PeriodPicker value={period} onChange={setPeriod}/>}

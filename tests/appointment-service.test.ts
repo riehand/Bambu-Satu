@@ -43,7 +43,7 @@ beforeEach(() => {
   mocks.userFindFirst.mockResolvedValue({ id: psychologistId, fullName: "Synthetic psychologist" });
   mocks.queryRaw.mockImplementation((strings: TemplateStringsArray) => strings.join("").includes("psychologist_availability") ? [slot()] : []);
   mocks.slotUpdate.mockResolvedValue({ count: 1 });
-  mocks.appointmentCreate.mockResolvedValue({ id: appointmentId, status: "CONFIRMED" });
+  mocks.appointmentCreate.mockResolvedValue({ id: appointmentId, status: "PENDING" });
   mocks.sessionCreate.mockResolvedValue({ id: "session" });
   mocks.appointmentFindFirst.mockResolvedValue({ id: appointmentId, participantId, psychologistId, assessmentSessionId, reportId, status: "CONFIRMED", scheduledEndAt: new Date(Date.now() + 3 * 86400000), consultationSession: { endedAt: null } });
   mocks.consentCreate.mockResolvedValue({ id: consentId, consentType: "APPOINTMENT_REPORT_ACCESS", targetUserId: psychologistId, grantedAt: new Date(), expiresAt: new Date(Date.now() + 3600000) });
@@ -57,13 +57,13 @@ beforeEach(() => {
   }));
 });
 
-it("creates immediate CONFIRMED booking, session, slot reservation, and appointment-linked consent", async () => {
+it("creates a PENDING booking and reservation with consent, without starting a consultation", async () => {
   const result = await createAppointment(participantId, request());
-  expect(result.status).toBe("CONFIRMED");
+  expect(result.status).toBe("PENDING");
   expect(mocks.queryRaw).toHaveBeenCalledTimes(3);
   expect(mocks.slotUpdate).toHaveBeenCalledWith({ where: { id: availabilityId, psychologistId, status: "AVAILABLE" }, data: { status: "BOOKED" } });
-  expect(mocks.appointmentCreate).toHaveBeenCalledWith({ data: expect.objectContaining({ participantId, psychologistId, assessmentSessionId, reportId, availabilityId, status: "CONFIRMED" }) });
-  expect(mocks.sessionCreate).toHaveBeenCalledWith({ data: expect.objectContaining({ appointmentId, status: "SCHEDULED" }) });
+  expect(mocks.appointmentCreate).toHaveBeenCalledWith({ data: expect.objectContaining({ participantId, psychologistId, assessmentSessionId, reportId, availabilityId, status: "PENDING" }) });
+  expect(mocks.sessionCreate).not.toHaveBeenCalled();
   expect(mocks.consentCreate).toHaveBeenCalledWith({ data: expect.objectContaining({
     participantId, reportId, targetUserId: psychologistId, appointmentId, consentType: "APPOINTMENT_REPORT_ACCESS",
     expiresAt: expect.any(Date), policyVersion: expect.any(String), grantedAt: expect.any(Date),
@@ -85,7 +85,7 @@ it("requires the client's report reference to match the server-resolved latest a
 it("accepts a valid completed web report while PDF remains PENDING", async () => {
   mocks.latest.mockResolvedValue({ ...completed(), report: { ...completed().report, status: "PENDING", filePathOrObjectKey: null, generatedAt: null } });
   expect(await getBookingContext(participantId)).toMatchObject({ canBook: true, latestAssessment: { reportStatus: "PENDING" } });
-  await expect(createAppointment(participantId, request())).resolves.toMatchObject({ status: "CONFIRMED" });
+  await expect(createAppointment(participantId, request())).resolves.toMatchObject({ status: "PENDING" });
   expect(mocks.slotUpdate).toHaveBeenCalledTimes(1);
 });
 

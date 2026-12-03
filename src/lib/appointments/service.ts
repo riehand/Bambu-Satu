@@ -3,8 +3,8 @@ import { gatewayMode,assertDatabaseActor } from "@/lib/dal/context";
 import { runtimeBooking,runtimeStandalone,runtimeAppointmentConsent,runtimeRevoke,runtimeAppointmentViews,runtimeBookingReportReady, runtimeWebReport } from "./runtime";
 export { authorizeReportGrant } from "./runtime";
 import { AppointmentStatus, ConsentAuditActorType, ConsentType, Prisma } from "@prisma/client";
-import { prisma } from "@/lib/prisma";
 import { sessionStartsAt, type ConsultationSessionType } from "@/lib/psychologist/availability-config";
+import { prisma } from "@/lib/prisma";
 import type { CreateAppointmentInput, StandaloneConsentInput } from "@/lib/validations/appointment";
 import type { AppointmentReportAccess } from "@/lib/reports/contracts";
 
@@ -137,16 +137,10 @@ export async function createAppointment(participantId: string, input: CreateAppo
         reportId: latest.report.id,
         availabilityId: slot.id,
         participantNote: input.participantNote || null,
-        status: AppointmentStatus.CONFIRMED,
+        status: AppointmentStatus.PENDING,
         scheduledStartAt: startAt,
         scheduledEndAt: endAt,
         bookedAt: now,
-      } });
-      const consultationSession = await tx.consultationSession.create({ data: {
-        appointmentId: appointment.id,
-        status: "SCHEDULED",
-        scheduledStartAt: startAt,
-        scheduledEndAt: endAt,
       } });
       const consent = await createConsent(tx, {
         participantId,
@@ -161,7 +155,7 @@ export async function createAppointment(participantId: string, input: CreateAppo
         appointmentId: appointment.id,
         status: appointment.status,
         consentId: consent.id,
-        consultationSessionId: consultationSession.id,
+        consultationSessionId: null,
         psychologist: { id: psychologist.id, fullName: psychologist.fullName },
         date,
         sessionType: slot.session_type,

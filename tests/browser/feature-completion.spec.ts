@@ -22,14 +22,15 @@ test("privacy shows both consent scopes and revokes the selected grant without c
 test("booking sends optional note through the existing API only after explicit consent", async ({ page }) => {
   let submitted: Record<string, unknown> | undefined;
   await page.route("**/api/psychologists/*/availability?*", route => route.fulfill({ json: success([{ availabilityId: "slot", date: "2030-01-01", sessionType: "MORNING", startTime: "09:00", endTime: "11:00", status: "AVAILABLE" }]) }));
-  await page.route("**/api/appointments/booking-context", route => route.fulfill({ json: success({ canBook: true, latestAssessment: { assessmentSessionId: "assessment", reportId, reportStatus: "GENERATED" } }) }));
-  await page.route("**/api/appointments", route => { submitted = route.request().postDataJSON(); return route.fulfill({ json: success({ appointmentId: "appointment", status: "CONFIRMED" }) }); });
+  await page.route("**/api/appointments/booking-context", route => route.fulfill({ json: success({ canBook: true, latestAssessment: { assessmentSessionId: "assessment", completedAt: "2029-12-01T02:00:00Z", reportId, reportStatus: "GENERATED" } }) }));
+  await page.route("**/api/appointments", route => { submitted = route.request().postDataJSON(); return route.fulfill({ json: success({ appointmentId: "appointment", status: "PENDING" }) }); });
   await page.goto("/?view=availability");
-  await expect(page.getByRole("button", { name: "Pesan sesi" })).toBeDisabled();
+  await page.getByRole("button", { name: "Pilih sesi" }).click();
+  await expect(page.getByRole("button", { name: "Konfirmasi pemesanan" })).toBeDisabled();
   await page.getByRole("textbox", { name: /Catatan untuk psikolog/ }).fill("Catatan sintetis untuk percakapan.");
   await page.getByRole("checkbox").check();
-  await page.getByRole("button", { name: "Pesan sesi" }).click();
-  await expect(page.getByRole("status")).toContainText("dikonfirmasi");
+  await page.getByRole("button", { name: "Konfirmasi pemesanan" }).click();
+  await expect(page.getByRole("status")).toContainText("Menunggu persetujuan psikolog");
   expect(submitted?.participantNote).toBe("Catatan sintetis untuk percakapan.");
   expect(submitted?.reportConsent).toBe(true);
 });

@@ -9,7 +9,7 @@ let db: PGlite;
 let key: Buffer;
 let appointment: string;
 let standalone: string;
-const participant=id(200), psychologist=id(201), stranger=id(202), period=id(400), session=id(300), report=id(800), slot=id(900);
+const participant=id(200), psychologist=id(201), stranger=id(202), otherParticipant=id(203), period=id(400), session=id(300), report=id(800), slot=id(900);
 const read = (name: string) => readFileSync(`deployment/hosted/${name}.sql`, "utf8");
 const patch=read("web-report-patch");
 // Privileged connection only installs isolated fixtures/DDL. Every business assertion
@@ -39,7 +39,7 @@ beforeAll(async () => {
  for(const name of readdirSync("prisma/migrations").filter(n=>/^20/.test(n)&&!n.includes("supabase_auth")).sort())
   await db.exec(readFileSync(`prisma/migrations/${name}/migration.sql`,"utf8"));
  await db.exec("ALTER TABLE public.users ENABLE ROW LEVEL SECURITY;");
- for(const [uid,role] of [[participant,"PARTICIPANT"],[psychologist,"PSYCHOLOGIST"],[stranger,"PSYCHOLOGIST"]])
+ for(const [uid,role] of [[participant,"PARTICIPANT"],[psychologist,"PSYCHOLOGIST"],[stranger,"PSYCHOLOGIST"],[otherParticipant,"PARTICIPANT"]])
   await db.query("INSERT INTO users(id,full_name,email,password_hash,phone_number,role,updated_at) VALUES($1,'Synthetic SQL test',$2,'not-a-credential','0000000000',$3,now())",[uid,`${uid}@example.test`,role]);
  await db.query("INSERT INTO academic_periods(id,name,start_date,end_date,status,assessment_limit,updated_at) VALUES($1,'Synthetic','2020-01-01','2099-12-31','ACTIVE',3,now())",[period]);
  const set=syntheticQuestionSet();
@@ -118,3 +118,94 @@ it("revokes both grants through the actual gateway and denies subsequent disclos
  const result=await actor(psychologist,()=>db.query<{data:Array<{reportAccess:{status:string}}>}>("SELECT wb_guard.appointment_views($1) AS data",[appointment]));
  expect(result.rows[0].data[0].reportAccess.status).toBe("CONSENT_UNAVAILABLE");
 });
+
+
+it("implements pending approval, atomic cancellation/rejection, isolated consent expiry and safe retries under restricted grants", async () => {
+ // Fixture/DDL only. All application mutations below still use the signed runtime actor.
+ await db.exec("SET SESSION AUTHORIZATION postgres");
+ // Reproduce the revised Supabase operator membership baseline in this ephemeral
+ // fixture only. Business assertions continue to execute as signed website_runtime.
+ // PGlite's initial postgres is the bootstrap superuser. Supabase has a separate
+ // operator postgres; model that distinction so ADMIN grants do not form a cycle.
+ await db.exec(`CREATE ROLE fixture_setup SUPERUSER NOLOGIN;
+ SET SESSION AUTHORIZATION fixture_setup;
+ ALTER ROLE postgres RENAME TO fixture_bootstrap;
+ CREATE ROLE postgres SUPERUSER NOLOGIN;
+ CREATE ROLE supabase_admin NOSUPERUSER NOLOGIN;
+ GRANT wb_booking,wb_consent,wb_display_projection,wb_identity_guard TO supabase_admin WITH ADMIN TRUE, INHERIT FALSE, SET FALSE;
+ SET SESSION AUTHORIZATION supabase_admin;
+ GRANT wb_booking,wb_consent,wb_display_projection,wb_identity_guard TO postgres WITH ADMIN TRUE, INHERIT FALSE, SET FALSE;
+ SET SESSION AUTHORIZATION postgres;
+ ALTER FUNCTION wb_guard.d_expire(uuid) OWNER TO postgres;`);
+ await db.exec(read("appointment-lifecycle"));
+ const secondSlot=id(901);
+ await db.query("INSERT INTO psychologist_availability(id,psychologist_id,availability_date,session_type,status,updated_at) VALUES($1,$2,current_date+8,'MORNING','AVAILABLE',now())",[secondSlot,psychologist]);
+ // Exact cutoff predicate is tested as its actual NOLOGIN authority, never as superuser.
+ await db.exec("SET SESSION AUTHORIZATION wb_booking");
+ const boundary=await db.query("SELECT wb_guard.cancellation_allowed('PARTICIPANT','PENDING','2030-01-02 09:00+07','2030-01-01 09:00+07') AS exact, wb_guard.cancellation_allowed('PARTICIPANT','CONFIRMED','2030-01-02 09:00+07','2030-01-01 09:00:00.001+07') AS late, wb_guard.cancellation_allowed('PARTICIPANT','COMPLETED','2030-01-02 09:00+07','2030-01-01 08:00+07') AS terminal");
+ expect(boundary.rows).toEqual([{exact:true,late:false,terminal:false}]);
+ const request=()=>actor(participant,()=>db.query<{data:{appointmentId:string;status:string}}>("SELECT wb_guard.request_appointment($1,$2,$3,$4,true,NULL) AS data",[psychologist,session,report,secondSlot]));
+ const created=(await request()).rows[0].data;
+ expect(created.status).toBe("PENDING");
+ const target=created.appointmentId;
+ const act=(subject:string,operation:string,reason:string|null=null)=>actor(subject,()=>db.query("SELECT wb_guard.appointment_action($1,$2,$3)",[target,operation,reason]));
+ await expect(request()).rejects.toThrow(/SLOT_NOT_AVAILABLE/);
+ const pending=(await actor(psychologist,()=>db.query<{data:Array<{status:string;consultationSession:unknown;canAccept:boolean}>}>("SELECT wb_guard.appointment_views($1) AS data",[target]))).rows[0].data[0];
+ expect(pending).toMatchObject({status:"PENDING",consultationSession:null,canAccept:true});
+ // Scenario H: two genuine unrelated identities under original grants/RLS/HMAC.
+ // These accounts exist only in the in-memory fixture, never hosted Auth.
+ for (const unrelated of [otherParticipant,stranger]) {
+  for (const operation of ["ACCEPT","REJECT","CANCEL"]) {
+   await expect(act(unrelated,operation,"Synthetic denial check")).rejects.toMatchObject({code:"42501"});
+  }
+  expect((await actor(unrelated,()=>db.query<{data:unknown[]}>("SELECT wb_guard.appointment_views($1) AS data",[target]))).rows[0].data).toEqual([]);
+  expect((await actor(unrelated,()=>db.query("SELECT id FROM appointments WHERE id=$1",[target]))).rows).toEqual([]);
+  await expect(actor(unrelated,()=>db.query("SELECT wb_guard.web_report($1,$2)",[report,target]))).rejects.toMatchObject({code:"42501"});
+ }
+ expect((await actor(participant,()=>db.query("SELECT status FROM appointments WHERE id=$1",[target]))).rows).toEqual([{status:"PENDING"}]);
+ await expect(act(participant,"ACCEPT")).rejects.toMatchObject({code:"42501"});
+ await act(psychologist,"ACCEPT");
+ await act(psychologist,"ACCEPT"); // lost response retry cannot create another consultation
+ expect((await actor(participant,()=>db.query("SELECT count(*)::int AS n FROM consultation_sessions WHERE appointment_id=$1",[target]))).rows).toEqual([{n:1}]);
+ for (const unrelated of [otherParticipant,stranger]) {
+  await expect(act(unrelated,"CANCEL","Synthetic denial check")).rejects.toMatchObject({code:"42501"});
+  await expect(actor(unrelated,()=>db.query("SELECT wb_guard.web_report($1,$2)",[report,target]))).rejects.toMatchObject({code:"42501"});
+ }
+ expect((await actor(participant,()=>db.query("SELECT status FROM appointments WHERE id=$1",[target]))).rows).toEqual([{status:"CONFIRMED"}]);
+ await expect(act(psychologist,"CANCEL","   ")).rejects.toThrow(/CANCELLATION_REASON_REQUIRED/);
+ const independent=(await actor(participant,()=>db.query<{id:string}>("SELECT wb_guard.grant_consent($1,$2,NULL,true) AS id",[report,psychologist]))).rows[0].id;
+ // Fault injection is confined to the ephemeral fixture; expiry failure must roll back everything.
+ await db.exec("SET SESSION AUTHORIZATION postgres; CREATE FUNCTION public.fail_lifecycle_audit() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN IF NEW.action='EXPIRED' THEN RAISE EXCEPTION 'fixture audit failure'; END IF; RETURN NEW; END $$; CREATE TRIGGER fail_lifecycle_audit BEFORE INSERT ON public.consent_audit_events FOR EACH ROW EXECUTE FUNCTION public.fail_lifecycle_audit()");
+ await expect(act(participant,"CANCEL")).rejects.toThrow(/fixture audit failure/);
+ expect((await actor(participant,()=>db.query("SELECT status FROM appointments WHERE id=$1",[target]))).rows).toEqual([{status:"CONFIRMED"}]);
+ await db.exec("SET SESSION AUTHORIZATION postgres; DROP TRIGGER fail_lifecycle_audit ON public.consent_audit_events; DROP FUNCTION public.fail_lifecycle_audit()");
+ await act(participant,"CANCEL");
+ await act(participant,"CANCEL");
+ // Repeated cancellation must not append a second expiry event.
+ expect((await actor(participant,()=>db.query("SELECT count(*)::int AS n FROM consent_audit_events e JOIN consents c ON c.id=e.consent_id WHERE c.appointment_id=$1 AND e.action='EXPIRED'",[target]))).rows).toEqual([{n:1}]);
+ await expect(act(psychologist,"ACCEPT")).rejects.toThrow(/APPOINTMENT_STATE_CONFLICT/);
+ const grants=(await actor(participant,()=>db.query<{appointment_id:string|null;expired:boolean}>("SELECT appointment_id,expired_at IS NOT NULL AS expired FROM consents WHERE appointment_id=$1 OR id=$2",[target,independent]))).rows;
+ expect(grants.some(g=>g.appointment_id===target && g.expired)).toBe(true);
+ expect(grants.some(g=>g.appointment_id===null && !g.expired)).toBe(true);
+ const next=(await request()).rows[0].data; // proves eligible slot reopened
+ await act(participant,"CANCEL"); // stale retry must not release the new reservation
+ await expect(request()).rejects.toThrow(/SLOT_NOT_AVAILABLE/);
+ await actor(psychologist,()=>db.query("SELECT wb_guard.appointment_action($1,'REJECT',NULL)",[next.appointmentId]));
+ await actor(psychologist,()=>db.query("SELECT wb_guard.appointment_action($1,'REJECT',NULL)",[next.appointmentId]));
+ const last=(await request()).rows[0].data;
+ await db.exec("SET SESSION AUTHORIZATION postgres");
+ await db.query("UPDATE appointments SET scheduled_start_at=clock_timestamp()+interval '23 hours',scheduled_end_at=clock_timestamp()+interval '25 hours' WHERE id=$1",[last.appointmentId]);
+ await expect(actor(participant,()=>db.query("SELECT wb_guard.appointment_action($1,'CANCEL',NULL)",[last.appointmentId]))).rejects.toThrow(/CANCELLATION_DEADLINE_PASSED/);
+ await actor(psychologist,()=>db.query("SELECT wb_guard.appointment_action($1,'CANCEL','  Berhalangan  ')",[last.appointmentId]));
+ const cancelled=(await actor(participant,()=>db.query<{data:Array<{cancellationReason:string;status:string}>}>("SELECT wb_guard.appointment_views($1) AS data",[last.appointmentId]))).rows[0].data[0];
+ expect(cancelled).toMatchObject({status:"CANCELLED",cancellationReason:"Berhalangan"});
+ // A past pending request may be rejected but its slot must never reopen.
+ const past=(await request()).rows[0].data;
+ await db.exec("SET SESSION AUTHORIZATION postgres");
+ await db.query("UPDATE appointments SET scheduled_start_at=clock_timestamp()-interval '1 hour',scheduled_end_at=clock_timestamp()+interval '1 hour' WHERE id=$1",[past.appointmentId]);
+ await actor(psychologist,()=>db.query("SELECT wb_guard.appointment_action($1,'REJECT',NULL)",[past.appointmentId]));
+ expect((await actor(psychologist,()=>db.query("SELECT status FROM psychologist_availability WHERE id=$1",[secondSlot]))).rows).toEqual([{status:"BOOKED"}]);
+ // Expired appointment grants do not authorize; the standalone grant remains independently valid.
+ await actor(participant,()=>db.query("SELECT wb_guard.revoke_consent($1)",[independent]));
+ await expect(actor(psychologist,()=>db.query("SELECT wb_guard.web_report($1,$2)",[report,target]))).rejects.toMatchObject({code:"42501"});
+},30000);

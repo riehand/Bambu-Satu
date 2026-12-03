@@ -40,7 +40,7 @@ test("participant sees fixed Asia/Jakarta sessions and booking requires fresh un
   await page.route("**/api/appointments", async (route) => {
     if (route.request().method() !== "POST") return route.continue();
     bookingBody = route.request().postDataJSON();
-    return route.fulfill({ json: success({ appointmentId, status: "CONFIRMED" }) });
+    return route.fulfill({ json: success({ appointmentId, status: "PENDING" }) });
   });
 
   await page.goto(`/?view=availability&today=${date}`);
@@ -49,16 +49,17 @@ test("participant sees fixed Asia/Jakarta sessions and booking requires fresh un
   await expect(rows.nth(0)).toContainText("09:00–11:00 WIB");
   await expect(rows.nth(1)).toContainText("Tidak tersedia");
   await expect(rows.nth(2)).toContainText("16:00–18:00 WIB");
+  await page.getByRole("button", { name: "Pilih sesi", exact: true }).first().click();
   const consentBox = page.getByRole("checkbox");
   await expect(consentBox).not.toBeChecked();
-  const book = rows.nth(0).getByRole("button", { name: "Pesan sesi" });
+  const book = page.getByRole("button", { name: "Konfirmasi pemesanan" });
   await expect(book).toBeDisabled();
   await consentBox.check();
   await book.click();
-  await expect(page.getByRole("status")).toContainText("telah dikonfirmasi");
+  await expect(page.getByRole("status")).toContainText("Menunggu persetujuan psikolog");
   expect(bookingBody).toEqual({ psychologistId, assessmentSessionId, reportId, availabilityId: "morning-slot", reportConsent: true });
   await expect(rows.nth(0)).toContainText("Tidak tersedia");
-  await expect(consentBox).not.toBeChecked();
+  await expect(consentBox).toHaveCount(0);
 });
 
 test("failed booking leaves the slot visible, reports failure, and resets consent", async ({ page }) => {
@@ -69,12 +70,13 @@ test("failed booking leaves the slot visible, reports failure, and resets consen
   await page.route("**/api/appointments", (route) => route.fulfill({ status: 409, json: { success: false, error: { message: "Sesi ini baru saja dipesan." } } }));
 
   await page.goto(`/?view=availability&today=${date}`);
+  await page.getByRole("button", { name: "Pilih sesi", exact: true }).first().click();
   const consentBox = page.getByRole("checkbox");
   await consentBox.check();
-  await page.getByRole("button", { name: "Pesan sesi" }).click();
+  await page.getByRole("button", { name: "Konfirmasi pemesanan" }).click();
   await expect(page.getByRole("alert")).toContainText("baru saja dipesan");
   await expect(consentBox).not.toBeChecked();
-  await expect(page.getByRole("button", { name: "Pesan sesi" })).toBeDisabled();
+  await expect(page.getByRole("button", { name: "Konfirmasi pemesanan" })).toBeDisabled();
 });
 
 test("participant retries a failed date load without submitting a stale slot", async ({ page }) => {
@@ -90,21 +92,23 @@ test("participant retries a failed date load without submitting a stale slot", a
   await page.route("**/api/appointments", route => {
     submissions++;
     expect(route.request().postDataJSON().availabilityId).toBe("new-slot");
-    return route.fulfill({ json: success({ appointmentId, status: "CONFIRMED" }) });
+    return route.fulfill({ json: success({ appointmentId, status: "PENDING" }) });
   });
   await page.goto(`/?view=availability&today=${date}`);
   await expect(page.getByRole("button", { name: "Muat ulang jadwal" })).toBeEnabled();
+  await page.getByRole("button", { name: "Pilih sesi", exact: true }).click();
   await page.getByRole("checkbox").check();
   await page.locator('input[type="date"]').fill(nextDate);
   await expect(page.getByRole("status")).toContainText("Jadwal belum dapat dimuat");
-  await expect(page.getByRole("button", { name: "Pesan sesi" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Konfirmasi pemesanan" })).toHaveCount(0);
   expect(submissions).toBe(0);
   await page.getByRole("button", { name: "Muat ulang jadwal" }).click();
-  await expect(page.getByRole("button", { name: "Pesan sesi" })).toBeDisabled();
+  await page.getByRole("button", { name: "Pilih sesi", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Konfirmasi pemesanan" })).toBeDisabled();
   await expect(page.getByRole("checkbox")).not.toBeChecked();
   await page.getByRole("checkbox").check();
-  await page.getByRole("button", { name: "Pesan sesi" }).click();
-  await expect(page.getByRole("status")).toContainText("telah dikonfirmasi");
+  await page.getByRole("button", { name: "Konfirmasi pemesanan" }).click();
+  await expect(page.getByRole("status")).toContainText("Menunggu persetujuan psikolog");
   expect(submissions).toBe(1);
 });
 
@@ -129,8 +133,9 @@ test("directory failure cannot hide existing appointments or prevent consent rev
   await page.route("**/api/psychologists*", route => route.fulfill({ status: 503, json: { success: false } }));
   await page.route(`**/api/consents/${appointmentConsentId}/revoke`, route => route.fulfill({ json: success({ consentId: appointmentConsentId, revokedAt: "2029-12-02T00:00:00Z" }) }));
   await page.goto("/?view=appointments");
-  await expect(page.locator(".wb-appointment-row")).toContainText("CONFIRMED");
-  await expect(page.getByText("Pilihan laporan atau psikolog belum dapat dimuat.", { exact: false })).toBeVisible();
+  await expect(page.locator(".wb-appointment-row")).toContainText("Dikonfirmasi");
+  // Directory options are not requested by the appointments page anymore.
+  await expect(page.getByText("Pilihan laporan atau psikolog belum dapat dimuat.", { exact: false })).toHaveCount(0);
   await page.getByRole("button", { name: "Cabut persetujuan laporan" }).click();
   await expect(page.locator(".wb-appointment-row")).toContainText("Akses laporan tidak aktif");
 });
@@ -174,12 +179,13 @@ test("revoking appointment consent leaves the confirmed appointment and separate
   await page.route(`**/api/consents/${appointmentConsentId}/revoke`, (route) => route.fulfill({ json: success({ consentId: appointmentConsentId, revokedAt: "2030-01-01T01:00:00Z" }) }));
 
   await page.goto("/?view=appointments");
-  await expect(page.getByText("Status janji: CONFIRMED · Akses laporan aktif")).toBeVisible();
+  await expect(page.getByText("Status janji: Dikonfirmasi · Akses laporan aktif")).toBeVisible();
   await page.getByRole("button", { name: "Cabut persetujuan laporan" }).click();
   await expect(page.getByRole("status")).toContainText("Janji konsultasi tetap berjalan");
-  await expect(page.getByText("Status janji: CONFIRMED · Akses laporan tidak aktif")).toBeVisible();
+  await expect(page.getByText("Status janji: Dikonfirmasi · Akses laporan tidak aktif")).toBeVisible();
   await expect(page.getByText("Psikolog Uji").last()).toBeVisible();
-  await expect(page.getByText(`Laporan ${reportId} · Aktif`)).toBeVisible();
+  await page.goto("/?view=privacy");
+  await expect(page.locator(".wb-consent-row").filter({ hasText: "Izin mandiri" }).getByText(`Laporan ${reportId} · Aktif`)).toBeVisible();
 });
 
 test("re-consent requires a fresh affirmative choice and sends appointment-scoped consent", async ({ page }) => {
@@ -206,7 +212,7 @@ test("re-consent requires a fresh affirmative choice and sends appointment-scope
   await grant.click();
   await expect(page.getByRole("status")).toContainText("Persetujuan laporan baru telah dicatat");
   expect(reconsentBody).toEqual({ consent: true });
-  await expect(checkbox).not.toBeChecked();
+  await expect(checkbox).toHaveCount(0);
 });
 
 test("standalone consent is independently selected and never substitutes for booking consent", async ({ page }) => {
@@ -218,7 +224,8 @@ test("standalone consent is independently selected and never substitutes for boo
   });
 
   await page.goto("/?view=appointments");
-  await expect(page.getByText("Status janji: CONFIRMED · Akses laporan tidak aktif")).toBeVisible();
+  await expect(page.getByText("Status janji: Dikonfirmasi · Akses laporan tidak aktif")).toBeVisible();
+  await page.goto("/?view=privacy");
   const checkbox = page.getByRole("checkbox");
   await expect(checkbox).not.toBeChecked();
   await page.getByLabel("Psikolog penerima").selectOption(psychologistId);
@@ -227,4 +234,51 @@ test("standalone consent is independently selected and never substitutes for boo
   await page.getByRole("button", { name: "Berikan akses mandiri" }).click();
   await expect(page.getByRole("status")).toContainText("Akses laporan mandiri diberikan");
   expect(standaloneBody).toEqual({ assessmentSessionId, reportId, psychologistId, consent: true });
+});
+
+
+test("lost booking response reconciles the persisted appointment without a second POST", async ({ page }) => {
+  let posts = 0;
+  await page.route("**/api/psychologists/*/availability?*", route => route.fulfill({ json: success([{ availabilityId: "slot", date, sessionType: "MORNING", startTime: "09:00", endTime: "11:00", status: "AVAILABLE" }]) }));
+  await page.route("**/api/appointments/booking-context", route => route.fulfill({ json: context }));
+  await page.route("**/api/appointments", route => {
+    if (route.request().method() === "POST") { posts++; return route.abort("failed"); }
+    return route.fulfill({ json: success([appointment]) });
+  });
+  await page.goto(`/?view=availability&today=${date}`);
+  await page.getByRole("button", { name: "Pilih sesi" }).click();
+  await page.getByRole("checkbox").check();
+  await page.getByRole("button", { name: "Konfirmasi pemesanan" }).click();
+  await expect(page.getByText("Permintaan janji telah tersimpan.", { exact: false })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Konfirmasi pemesanan" })).toHaveCount(0);
+  expect(posts).toBe(1);
+});
+
+
+test("psychologist approves a pending request then cancels with a mandatory reason and sees history", async ({ page }) => {
+ let item = { ...appointment, status: "PENDING", participant: { fullName: "Peserta Uji", userType: "STUDENT" }, participantNote: null, assessmentDate: null, reportAccess: { status: "CONSENT_UNAVAILABLE" }, canAccept: true, canReject: true, canCancel: true, cancellationReason: null as string | null };
+ const actions: unknown[] = [];
+ await page.route("**/api/psychologist/appointments", route => route.fulfill({ json: success([item]) }));
+ await page.route(`**/api/appointments/${appointmentId}/action`, route => {
+  const input=route.request().postDataJSON(); actions.push(input);
+  item={ ...item, status: input.operation === "ACCEPT" ? "CONFIRMED" : "CANCELLED", canAccept: false, canReject: false, canCancel: input.operation === "ACCEPT", cancellationReason: input.reason ?? null };
+  return route.fulfill({ json: success(item) });
+ });
+ await page.goto("/?view=psychologist-appointments");
+ await page.getByRole("button",{name:"Terima permintaan"}).click();
+ await expect(page.getByRole("dialog")).toBeVisible();
+ await page.getByRole("dialog").getByRole("button",{name:"Ya, lanjutkan"}).click();
+ await expect(page.locator(".ph-appointment")).toContainText("Dikonfirmasi");
+ await page.getByRole("button",{name:"Batalkan janji"}).click();
+ await page.getByRole("dialog").getByRole("textbox").fill("   ");
+ await page.getByRole("dialog").getByRole("button",{name:"Ya, lanjutkan"}).click();
+ await expect(page.getByRole("alert")).toContainText("Alasan pembatalan wajib diisi");
+ expect(actions).toHaveLength(1);
+ await page.getByRole("dialog").getByRole("textbox").fill("  Berhalangan  ");
+ await page.getByRole("dialog").getByRole("button",{name:"Ya, lanjutkan"}).click();
+ await expect(page.getByRole("dialog")).toHaveCount(0);
+ await page.getByRole("button",{name:"Riwayat",exact:true}).click();
+ await expect(page.locator(".ph-appointment")).toContainText("Dibatalkan");
+ await expect(page.locator(".ph-appointment")).toContainText("Berhalangan");
+ expect(actions).toEqual([{operation:"ACCEPT"},{operation:"CANCEL",reason:"Berhalangan"}]);
 });

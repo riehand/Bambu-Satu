@@ -1,3 +1,4 @@
+import { developmentPolicyEnabled } from "@/lib/consultations/policy";
 import { Suspense } from "react";
 import { requirePageRole, withApplicationDatabase } from "@/lib/auth/session";
 import { getPsychologistProfile } from "@/lib/psychologist/service";
@@ -19,7 +20,7 @@ async function PsychologistDashboardContent() {
   return <WorkspaceShell fullName={profile.fullName}>
       <div id="overview" className="ph-heading"><h1>Selamat datang, {profile.fullName}.</h1><p>Kelola janji, jadwal ketersediaan, dan profil profesional Anda.</p></div>
       <div className="ph-notice"><strong>Privasi profil</strong>Informasi profesional di bawah ini dapat dilihat peserta yang masuk ke direktori. Profil ini tidak memberikan akses ke hasil asesmen peserta.</div>
-      <ConsultationDashboard role="PSYCHOLOGIST"/>
+      {developmentPolicyEnabled() && <ConsultationDashboard role="PSYCHOLOGIST"/>}
       <section id="appointments"><PsychologistAppointmentList/></section>
       <section id="availability"><PsychologistAvailabilityEditor today={jakartaDate()}/></section>
       <section id="profile">{profileUnavailable ? <ServiceUnavailable title="Profil profesional belum dapat dimuat" message="Informasi profil belum tersedia. Coba lagi nanti; profil lama Anda tidak diubah."/> : <PsychologistProfileEditor initialProfile={psychologistProfile ?? null}/>}</section>

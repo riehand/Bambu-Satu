@@ -45,7 +45,7 @@ async function PsychologistsDirectoryContent({ searchParams }: { searchParams: S
       {psychologist.shortBio && <p className="wb-psychologist-bio">{psychologist.shortBio}</p>}
       {psychologist.areasOfFocus.length > 0 && <ul className="wb-psychologist-tags" aria-label="Area fokus">{psychologist.areasOfFocus.slice(0, 5).map((focus) => <li key={focus}>{focus}</li>)}</ul>}
       <Link className="wb-button secondary" href={`/participant/psychologists/${psychologist.id}`}>Lihat profil dan jadwal<span aria-hidden="true">→</span></Link>
-    </article>)}</div> : <section className="wb-card wb-empty"><h2>Belum ada profil psikolog</h2><p>Informasi psikolog akan tampil di sini setelah akun psikolog tersedia.</p></section>}
+    </article>)}</div> : <section className="wb-card wb-empty"><h2>Tidak ada profil yang ditampilkan</h2><p>{focus || language || page > 1 ? "Tidak ada profil pada halaman atau filter ini. Reset filter untuk melihat seluruh psikolog aktif." : "Informasi psikolog akan tampil setelah akun psikolog aktif tersedia."}</p></section>}
     {pageCount > 1 && <nav className="wb-psychologist-pages" aria-label="Halaman direktori">
       {page > 1 && <Link className="wb-button secondary" href={pageHref(page - 1)}>Sebelumnya</Link>}
       <span>Halaman {page} dari {pageCount}</span>

@@ -30,6 +30,7 @@ test("standalone consent remains independent; directory privacy, inactive identi
   const url=`/api/reports/${evidence.reportId}/download?appointmentId=${evidence.booking.appointmentId}`;
   // Earlier successful rehearsal bookings for this same report cannot authorize this appointment scope.
   expect((await psych.request.get(url)).status()).toBe(404);
+  await owner.goto("/participant/privacy");
   const standalone=owner.locator("section").filter({has:owner.getByRole("heading",{name:"Persetujuan laporan mandiri",exact:true})});
   await standalone.getByRole("combobox").selectOption(fixture.psychologists[0].id);await standalone.getByRole("checkbox").check();
   const activeStandalone=standalone.locator(".wb-consent-row").filter({hasText:evidence.reportId}).filter({has:owner.getByRole("button",{name:"Cabut akses",exact:true})});
