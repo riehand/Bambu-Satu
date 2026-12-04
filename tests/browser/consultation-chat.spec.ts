@@ -190,3 +190,19 @@ test("plain text is escaped, long content fits mobile, and composer is keyboard 
   await expect(page.locator(".chat-own")).toContainText("Pesan keyboard");
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 });
+
+
+test("recoverable disconnect preserves draft and incremental cursor without displaying stale messages", async ({ page }) => {
+ const state = await mock(page); state.items = [message(1)];
+ await open(page); await expect(input(page)).toBeEnabled();
+ await input(page).fill("Draf sintetis belum dikirim");
+ await page.evaluate(() => window.dispatchEvent(new Event("offline")));
+ await expect(input(page)).toHaveValue("Draf sintetis belum dikirim");
+ await expect(input(page)).toBeDisabled();
+ await expect(page.locator(".consultation-messages li")).toHaveCount(0);
+ await page.evaluate(() => window.dispatchEvent(new Event("online")));
+ await expect(input(page)).toBeEnabled();
+ await expect(input(page)).toHaveValue("Draf sintetis belum dikirim");
+ expect(state.reads.at(-1)).toContain("after=latest");
+ expect(state.commands).toHaveLength(0);
+});

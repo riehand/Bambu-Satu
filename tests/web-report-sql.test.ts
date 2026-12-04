@@ -209,3 +209,80 @@ it("implements pending approval, atomic cancellation/rejection, isolated consent
  await actor(participant,()=>db.query("SELECT wb_guard.revoke_consent($1)",[independent]));
  await expect(actor(psychologist,()=>db.query("SELECT wb_guard.web_report($1,$2)",[report,target]))).rejects.toMatchObject({code:"42501"});
 },30000);
+
+
+it("Phase 5 restricted lifecycle and human chat preserve scoped identity, idempotency and terminal privacy", async () => {
+ await db.exec("SET SESSION AUTHORIZATION postgres");
+ await db.exec(read("consultation-chat"));
+ const slot5=id(905);
+ await db.query("INSERT INTO psychologist_availability(id,psychologist_id,availability_date,session_type,status,updated_at) VALUES($1,$2,current_date+10,'MORNING','AVAILABLE',now())",[slot5,psychologist]);
+ const result=await actor(participant,()=>db.query<{data:{appointmentId:string}}>("SELECT wb_guard.request_appointment($1,$2,$3,$4,true,NULL) AS data",[psychologist,session,report,slot5]));
+ const target=result.rows[0].data.appointmentId;
+ const transition=(subject:string,action:string)=>actor(subject,()=>db.query("SELECT wb_guard.transition_consultation($1,$2)",[target,action]));
+ await expect(transition(participant,"participant-check-in")).rejects.toThrow(/CONSULTATION_TERMINAL/);
+ await actor(psychologist,()=>db.query("SELECT wb_guard.appointment_action($1,'ACCEPT',NULL)",[target]));
+ await expect(transition(participant,"participant-check-in")).rejects.toThrow(/CONSULTATION_NOT_OPEN/);
+ // Test clock fixture only: no hosted data or database clock is changed.
+ await db.exec("SET SESSION AUTHORIZATION postgres");
+ await db.query("UPDATE appointments SET scheduled_start_at=clock_timestamp()-interval '1 minute',scheduled_end_at=clock_timestamp()+interval '119 minutes' WHERE id=$1",[target]);
+ await db.query("UPDATE consultation_sessions s SET scheduled_start_at=a.scheduled_start_at,scheduled_end_at=a.scheduled_end_at FROM appointments a WHERE a.id=s.appointment_id AND a.id=$1",[target]);
+ for(const unrelated of [stranger,otherParticipant]) await expect(transition(unrelated,"participant-check-in")).rejects.toMatchObject({code:"42501"});
+ await transition(participant,"participant-check-in");
+ const first=(await actor(participant,()=>db.query("SELECT participant_checked_in_at FROM consultation_sessions WHERE appointment_id=$1",[target]))).rows;
+ await transition(participant,"participant-check-in");
+ expect((await actor(participant,()=>db.query("SELECT participant_checked_in_at FROM consultation_sessions WHERE appointment_id=$1",[target]))).rows).toEqual(first);
+ await expect(transition(psychologist,"start")).rejects.toThrow(/CHECK_INS_REQUIRED/);
+ await transition(psychologist,"psychologist-check-in"); await transition(psychologist,"start"); await transition(psychologist,"start");
+ const send=(subject:string,client:string,body:string)=>actor(subject,()=>db.query<{data:{id:string;replayed:boolean}}>("SELECT wb_guard.send_message($1,$2,$3) AS data",[target,client,body]));
+ const sent=(await send(participant,id(950),"Synthetic nonclinical message")).rows[0].data;
+ expect((await send(participant,id(950),"Synthetic nonclinical message")).rows[0].data).toMatchObject({id:sent.id,replayed:true});
+ await expect(send(participant,id(950),"Different content")).rejects.toThrow(/IDEMPOTENCY_CONFLICT/);
+ for(const unrelated of [stranger,otherParticipant]) await expect(send(unrelated,id(951),"Denied")).rejects.toMatchObject({code:"42501"});
+ const messages=await actor(psychologist,async()=>{ await db.exec("SET LOCAL TIME ZONE 'Asia/Jakarta'"); return db.query<{data:{items:Array<{body:string;own:boolean;createdAt:string}>}}>("SELECT wb_guard.read_messages($1) AS data",[target]); });
+ expect(messages.rows[0].data.items).toHaveLength(1);
+ expect(messages.rows[0].data.items[0]).toMatchObject({body:"Synthetic nonclinical message",own:false});
+ expect(messages.rows[0].data.items[0].createdAt).toMatch(/Z$/);
+ await expect(transition(participant,"end")).rejects.toMatchObject({code:"42501"});
+ const independent=(await actor(participant,()=>db.query<{id:string}>("SELECT wb_guard.grant_consent($1,$2,NULL,true) AS id",[report,psychologist]))).rows[0].id;
+ await transition(psychologist,"end"); await transition(psychologist,"end");
+ expect((await actor(participant,()=>db.query("SELECT status,ended_by,end_reason FROM consultation_sessions WHERE appointment_id=$1",[target]))).rows).toEqual([{status:"COMPLETED",ended_by:"PSYCHOLOGIST",end_reason:"PSYCHOLOGIST_COMPLETED"}]);
+ await expect(send(participant,id(952),"After close")).rejects.toThrow(/CHAT_CLOSED/);
+ await expect(actor(psychologist,()=>db.query("SELECT wb_guard.read_messages($1)",[target]))).rejects.toThrow(/CHAT_CLOSED/);
+ expect((await actor(participant,()=>db.query("SELECT expired_at IS NULL AS active FROM consents WHERE id=$1",[independent]))).rows).toEqual([{active:true}]);
+ expect((await actor(participant,()=>db.query("SELECT count(*)::int AS n FROM consent_audit_events e JOIN consents c ON c.id=e.consent_id WHERE c.appointment_id=$1 AND e.action='EXPIRED'",[target]))).rows).toEqual([{n:1}]);
+},30000);
+
+
+it("Phase 5 uses database time for early check-in, late/no-show and automatic end without reopening", async () => {
+ const create = async (n:number) => {
+  await db.exec("SET SESSION AUTHORIZATION postgres");
+  const availability=id(n);
+  await db.query("INSERT INTO psychologist_availability(id,psychologist_id,availability_date,session_type,status,updated_at) VALUES($1,$2,current_date+$3::integer,'MORNING','AVAILABLE',now())",[availability,psychologist,n-880]);
+  const target=(await actor(participant,()=>db.query<{data:{appointmentId:string}}>("SELECT wb_guard.request_appointment($1,$2,$3,$4,true,NULL) AS data",[psychologist,session,report,availability]))).rows[0].data.appointmentId;
+  await actor(psychologist,()=>db.query("SELECT wb_guard.appointment_action($1,'ACCEPT',NULL)",[target]));
+  return target;
+ };
+ const timing = async (target:string,minutes:number) => {
+  await db.exec("SET SESSION AUTHORIZATION postgres");
+  await db.query("WITH t AS MATERIALIZED(SELECT date_trunc('milliseconds',clock_timestamp()) AS at) UPDATE appointments SET scheduled_start_at=t.at+make_interval(mins=>$2::integer),scheduled_end_at=t.at+make_interval(mins=>$2::integer)+interval '2 hours' FROM t WHERE id=$1",[target,minutes]);
+  await db.query("UPDATE consultation_sessions s SET scheduled_start_at=a.scheduled_start_at,scheduled_end_at=a.scheduled_end_at FROM appointments a WHERE a.id=s.appointment_id AND a.id=$1",[target]);
+ };
+ const checkin=await create(906); await timing(checkin,9);
+ await actor(participant,()=>db.query("SELECT wb_guard.transition_consultation($1,'participant-check-in')",[checkin]));
+ await actor(psychologist,()=>db.query("SELECT wb_guard.transition_consultation($1,'psychologist-check-in')",[checkin]));
+ await expect(actor(psychologist,()=>db.query("SELECT wb_guard.transition_consultation($1,'start')",[checkin]))).rejects.toThrow(/CONSULTATION_NOT_OPEN/);
+ await timing(checkin,-121);
+ await actor(participant,()=>db.query("SELECT wb_guard.refresh_consultations()"));
+ expect((await actor(participant,()=>db.query("SELECT status,ended_by,end_reason FROM consultation_sessions WHERE appointment_id=$1",[checkin]))).rows).toEqual([{status:"CLOSED",ended_by:"SYSTEM",end_reason:"SCHEDULED_END_REACHED"}]);
+ const absent=await create(907); await timing(absent,-6);
+ await actor(participant,()=>db.query("SELECT wb_guard.refresh_consultations()"));
+ expect((await actor(participant,()=>db.query("SELECT status FROM consultation_sessions WHERE appointment_id=$1",[absent]))).rows).toEqual([{status:"PSYCHOLOGIST_LATE"}]);
+ await timing(absent,-16);
+ await actor(participant,()=>db.query("SELECT wb_guard.refresh_consultations()"));
+ await actor(participant,()=>db.query("SELECT wb_guard.refresh_consultations()"));
+ expect((await actor(participant,()=>db.query("SELECT status,ended_by,end_reason FROM consultation_sessions WHERE appointment_id=$1",[absent]))).rows).toEqual([{status:"NO_SHOW",ended_by:"SYSTEM",end_reason:"PSYCHOLOGIST_NO_SHOW"}]);
+ expect((await actor(participant,()=>db.query("SELECT status FROM appointments WHERE id=$1",[absent]))).rows).toEqual([{status:"NO_SHOW"}]);
+ await actor(psychologist,()=>db.query("SELECT wb_guard.transition_consultation($1,'start')",[absent]));
+ expect((await actor(participant,()=>db.query("SELECT status FROM appointments WHERE id=$1",[absent]))).rows).toEqual([{status:"NO_SHOW"}]);
+ expect((await actor(participant,()=>db.query("SELECT count(*)::int AS n FROM consent_audit_events e JOIN consents c ON c.id=e.consent_id WHERE c.appointment_id=$1 AND e.action='EXPIRED'",[absent]))).rows).toEqual([{n:1}]);
+},30000);

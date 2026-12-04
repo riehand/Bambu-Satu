@@ -109,3 +109,18 @@ it("pure policy distinguishes persisted READY from an elapsed effective status",
   expect(effectiveConsultationStatus(row, end)).toBe("WINDOW_ENDED"); expect(row.consultationSession.status).toBe("READY");
   expect(consultationEligibility(row, "PSYCHOLOGIST", "start", end, true).allowed).toBe(false);
 });
+
+
+it("Phase 5 opt-in projects the documented early check-in without permitting early start", () => {
+ vi.stubEnv("WELLBEING_CONSULTATION_POLICY", "phase5-v1");
+ const early = new Date(start.getTime() - 9 * 60000);
+ expect(consultationEligibility(row, "PARTICIPANT", "participant-check-in", early, true).allowed).toBe(true);
+ expect(consultationEligibility(row, "PSYCHOLOGIST", "start", early, true).code).toBe("CONSULTATION_NOT_OPEN");
+ expect(consultationEligibility(row, "PARTICIPANT", "participant-check-in", new Date(start.getTime()-10*60000-1), true).code).toBe("CONSULTATION_NOT_OPEN");
+});
+it("hosted metadata never offers end while the interactive policy is disabled", () => {
+ vi.stubEnv("WELLBEING_RUNTIME", "hosted");
+ row.status="IN_PROGRESS"; row.consultationSession.status="IN_PROGRESS";
+ row.consultationSession.startedAt=start; row.consultationSession.participantCheckedInAt=start; row.consultationSession.psychologistCheckedInAt=start;
+ expect(consultationEligibility(row,"PSYCHOLOGIST","end",start,false).code).toBe("CONSULTATION_POLICY_PENDING");
+});

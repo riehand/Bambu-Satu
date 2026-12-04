@@ -2,6 +2,7 @@ import "server-only";
 import { gatewayMode,assertDatabaseActor,databaseTransaction } from "@/lib/dal/context";
 import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
+import { runtimeAppointmentViews } from "@/lib/appointments/runtime";
 import { AppointmentError, expireAppointmentConsents } from "@/lib/appointments/service";
 import { consultationEligibility, consistentLifecycle, developmentPolicyEnabled, DEVELOPMENT_POLICY_NOTICE, effectiveConsultationStatus, type ConsultationAction, type ConsultationRole } from "./policy";
 
@@ -50,16 +51,29 @@ export type ConsultationList = { items: ConsultationDTO[]; serverNow: string; po
 export async function listConsultations(actor: ConsultationActor): Promise<ConsultationList> {
   if(gatewayMode())return databaseTransaction(async tx=>{
     assertDatabaseActor(actor.id,actor.role);
-    const rows=await tx.appointment.findMany({where:scope(actor),include:{consultationSession:true},orderBy:[{scheduledStartAt:"asc"},{id:"asc"}]});
-    const [clock]=await tx.$queryRaw<Array<{now:Date}>>`SELECT clock_timestamp() AS now`;
-    const items=[];
-    for(const row of rows){
-      const [display]=await tx.$queryRaw<Array<{value:{counterpart:{fullName:string}}|null}>>`SELECT wb_guard.assignment_display(${row.id}::uuid) AS value`;
-      if(!display.value)throw new AppointmentError("CONSULTATION_UNAVAILABLE","Identitas pihak konsultasi tidak tersedia.",503);
-      const fullName=display.value.counterpart.fullName;
-      items.push(dto({...row,participant:{fullName},psychologist:{fullName}},actor,clock.now));
-    }
-    return {items,serverNow:clock.now.toISOString(),policyNotice:DEVELOPMENT_POLICY_NOTICE};
+    // One scoped projection, rather than a separate identity transaction per row.
+    // Prisma cannot deserialize PostgreSQL void; retain execution in this signed transaction.
+    if (developmentPolicyEnabled()) await tx.$queryRaw`SELECT wb_guard.refresh_consultations()::text AS refreshed`;
+    const rows = await runtimeAppointmentViews(actor.id, actor.role);
+    const [clock] = await tx.$queryRaw<Array<{now:Date}>>`SELECT clock_timestamp() AS now`;
+    const items = rows.filter(row => row.consultationSession !== null).map(row => {
+      const session = row.consultationSession!;
+      const date = (value: string | null) => value ? new Date(value) : null;
+      return dto({ id: row.appointmentId, participantId: actor.role === "PARTICIPANT" ? actor.id : "",
+        psychologistId: row.psychologist.id, status: row.status as Row["status"],
+        scheduledStartAt: new Date(row.scheduledStartAt), scheduledEndAt: new Date(row.scheduledEndAt),
+        participant: row.participant, psychologist: row.psychologist,
+        consultationSession: { ...session, appointmentId: row.appointmentId,
+          status: session.status as NonNullable<Row["consultationSession"]>["status"],
+          endedBy: session.endedBy as NonNullable<Row["consultationSession"]>["endedBy"],
+          endReason: session.endReason as NonNullable<Row["consultationSession"]>["endReason"],
+          scheduledStartAt: new Date(row.scheduledStartAt), scheduledEndAt: new Date(row.scheduledEndAt),
+          participantCheckedInAt: date(session.participantCheckedInAt), psychologistCheckedInAt: date(session.psychologistCheckedInAt),
+          startedAt: date(session.startedAt), endedAt: date(session.endedAt) } }, actor, clock.now);
+    });
+    return {items, serverNow:clock.now.toISOString(), policyNotice:developmentPolicyEnabled()
+      ? "Check-in dan chat hanya tersedia untuk pihak yang ditugaskan dalam waktu sesi."
+      : "Konsultasi interaktif belum diaktifkan. Jadwal dan status tetap dapat dilihat."};
   });
   await assertActor(prisma, actor);
   const rows = await prisma.appointment.findMany({ where: scope(actor), select, orderBy: [{ scheduledStartAt: "asc" }, { id: "asc" }] });
@@ -69,7 +83,7 @@ export async function listConsultations(actor: ConsultationActor): Promise<Consu
 }
 
 export async function transitionConsultation(actor: ConsultationActor, appointmentId: string, action: ConsultationAction) {
-  if (["hosted", "staging"].includes(process.env.WELLBEING_RUNTIME ?? "")) throw new AppointmentError("CONSULTATION_POLICY_PENDING", "Kebijakan institusi belum disetujui.", 403);
+  if (["hosted", "staging"].includes(process.env.WELLBEING_RUNTIME ?? "") && !developmentPolicyEnabled()) throw new AppointmentError("CONSULTATION_POLICY_PENDING", "Kebijakan institusi belum disetujui.", 403);
   scope(actor);
   if (gatewayMode()) return databaseTransaction(async tx=>{
     assertDatabaseActor(actor.id,actor.role);
