@@ -15,7 +15,14 @@ export class AuthError extends Error {
 
 // Identity comes from verified Auth; role/active status come from the database.
 export async function getCurrentProfile() {
-  return withApplicationDatabase(readCurrentProfile);
+  try { return await withApplicationDatabase(readCurrentProfile); }
+  catch (error) {
+    // Nested API boundaries may map errors before the outer DAL boundary sees them.
+    if (error instanceof DalError && error.code === "AUTH_REQUIRED") throw new AuthError("unauthenticated");
+    if (error instanceof DalError && error.code === "ACTIVE_PROFILE_REQUIRED") throw new AuthError("inactive");
+    if (error instanceof DalError && error.code === "FORBIDDEN") throw new AuthError("forbidden");
+    throw error;
+  }
 }
 
 async function readCurrentProfile() {

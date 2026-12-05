@@ -34,6 +34,10 @@ export async function getActiveAcademicPeriod(db: DB = prisma) {
   if (periods.length > 1) throw new AssessmentError("ACADEMIC_PERIOD_CONFLICT", "Periode asesmen belum dapat digunakan.", 503);
   return periods[0] ?? null;
 }
+async function withinEffectiveDates(db: DB, period: { startDate: Date; endDate: Date }) {
+  const [clock] = await db.$queryRaw<Array<{ today: string }>>`SELECT to_char(clock_timestamp() AT TIME ZONE 'Asia/Jakarta','YYYY-MM-DD') AS today`;
+  return period.startDate.toISOString().slice(0,10) <= clock.today && clock.today <= period.endDate.toISOString().slice(0,10);
+}
 async function requirePeriod(db: DB, expectedId?: string) {
   await db.$queryRaw`SELECT id FROM academic_periods WHERE status = 'ACTIVE' FOR SHARE`;
   const period = await getActiveAcademicPeriod(db);
@@ -62,6 +66,7 @@ export async function getQuota(participantId: string) {
       select: { id: true, questionSetId: true, updatedAt: true, _count: { select: { answers: true } } } }),
   ]);
   let availability: { code: string; message: string } | null = null;
+  if (!inProgress && !await withinEffectiveDates(prisma, period)) availability = { code: "PERIOD_OUTSIDE_DATES", message: "Periode berada di luar tanggal efektif. Asesmen baru belum dapat dimulai." };
   // Resume uses the session's immutable content version, not a newer release.
   try { await approvedContent(prisma, inProgress?.questionSetId); } catch (error) {
     if (!(error instanceof AssessmentError)) throw error;
@@ -78,6 +83,7 @@ export async function startAssessmentSession(participantId: string, processingCo
     const period = await requirePeriod(tx);
     const existing = await tx.assessmentSession.findFirst({ where: { participantId, academicPeriodId: period.id, status: "IN_PROGRESS" } });
     if (existing) return { assessmentSessionId: existing.id, status: existing.status, academicPeriodId: period.id, startedAt: existing.startedAt.toISOString(), resumed: true };
+    if (!await withinEffectiveDates(tx, period)) throw new AssessmentError("PERIOD_OUTSIDE_DATES", "Asesmen baru hanya dapat dimulai dalam tanggal efektif periode (WIB).", 409);
     if (await completedCount(tx, participantId, period.id) >= period.assessmentLimit)
       throw new AssessmentError("ASSESSMENT_QUOTA_EXCEEDED", "Kuota asesmen untuk periode ini telah habis.", 409);
     const content = await approvedContent(tx);

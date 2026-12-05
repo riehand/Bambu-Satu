@@ -7,6 +7,7 @@ import { fixtureId as id, syntheticQuestionSet } from "./fixtures/assessment";
 
 let db: PGlite;
 let key: Buffer;
+let phase6OperatorFixture = false;
 let appointment: string;
 let standalone: string;
 const participant=id(200), psychologist=id(201), stranger=id(202), otherParticipant=id(203), period=id(400), session=id(300), report=id(800), slot=id(900);
@@ -26,7 +27,7 @@ async function actor<T>(subject: string, work: () => Promise<T>, validMac=true) 
   expect(safety.rows).toEqual([{session_user:"website_runtime",current_user:"website_runtime",rolsuper:false,rolbypassrls:false}]);
   const result=await work(); await db.exec("COMMIT"); return result;
  } catch(error) { await db.exec("ROLLBACK"); throw error; }
- finally { await db.exec("RESET SESSION AUTHORIZATION"); }
+ finally { await db.exec(phase6OperatorFixture ? "SET SESSION AUTHORIZATION fixture_setup" : "SET SESSION AUTHORIZATION postgres"); }
 }
 beforeAll(async () => {
  db=new PGlite({extensions:{pgcrypto}});
@@ -286,3 +287,152 @@ it("Phase 5 uses database time for early check-in, late/no-show and automatic en
  expect((await actor(participant,()=>db.query("SELECT status FROM appointments WHERE id=$1",[absent]))).rows).toEqual([{status:"NO_SHOW"}]);
  expect((await actor(participant,()=>db.query("SELECT count(*)::int AS n FROM consent_audit_events e JOIN consents c ON c.id=e.consent_id WHERE c.appointment_id=$1 AND e.action='EXPIRED'",[absent]))).rows).toEqual([{n:1}]);
 },30000);
+
+const admin=id(204), inactiveAdmin=id(205);
+it("Phase 6 manual patch preserves prior gateways and restricts admin operations to active signed SUPERADMIN",async()=>{
+ await db.exec("SET SESSION AUTHORIZATION postgres");
+ for(const [uid,active] of [[admin,true],[inactiveAdmin,false]] as const) await db.query("INSERT INTO users(id,full_name,email,password_hash,phone_number,role,is_active,updated_at) VALUES($1,'Admin synthetic',$2,'not-a-credential','0000000000','SUPERADMIN',$3,now())",[uid,`${uid}@example.test`,active]);
+ // Match the Supabase bootstrap name while preserving existing authority owners.
+ // This is embedded PostgreSQL, not proof from a native hosted PG17 server.
+ await db.exec(`SET SESSION AUTHORIZATION fixture_setup;
+ ALTER ROLE supabase_admin RENAME TO fixture_membership_issuer;
+ ALTER ROLE fixture_bootstrap RENAME TO supabase_admin;
+ SET SESSION AUTHORIZATION fixture_membership_issuer;
+ REVOKE wb_identity_guard FROM postgres GRANTED BY CURRENT_USER RESTRICT;
+ SET SESSION AUTHORIZATION supabase_admin;
+ GRANT wb_identity_guard TO postgres WITH ADMIN TRUE, INHERIT FALSE, SET FALSE;
+ ALTER ROLE postgres NOSUPERUSER NOBYPASSRLS CREATEROLE;
+ ALTER TABLE public.users OWNER TO postgres;
+ ALTER TABLE public.academic_periods OWNER TO postgres;
+ ALTER TABLE public.assessment_sessions OWNER TO postgres;
+ ALTER TABLE public.appointments OWNER TO postgres;
+ ALTER TABLE public.consultation_sessions OWNER TO postgres;
+ ALTER TABLE public.psychologist_profiles OWNER TO postgres;
+ ALTER TABLE public.psychologist_availability OWNER TO postgres;
+ GRANT CREATE ON SCHEMA public TO postgres;
+ GRANT USAGE ON SCHEMA wb_guard,wb_pdf TO postgres;
+ SET SESSION AUTHORIZATION postgres;`);
+ phase6OperatorFixture=true;
+ expect((await db.query("SELECT rolsuper,rolcreaterole,rolbypassrls FROM pg_roles WHERE rolname=current_user")).rows).toEqual([{rolsuper:false,rolcreaterole:true,rolbypassrls:false}]);
+ const phase6Patch=read("superadmin-management");
+ // Both early unexpected grants and late runtime access must roll back, not weaken guards.
+ const injectedGrant="GRANT wb_admin_management TO website_runtime WITH ADMIN FALSE, INHERIT TRUE, SET TRUE GRANTED BY CURRENT_USER;";
+ const roleCreation="CREATE ROLE wb_admin_management NOLOGIN NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE NOINHERIT;";
+ for(const [badPatch,message] of [
+  [phase6Patch.replace(roleCreation,roleCreation+"\n"+injectedGrant),'Unexpected automatic membership'],
+  [phase6Patch.replace('REVOKE wb_identity_guard FROM CURRENT_USER GRANTED BY CURRENT_USER RESTRICT;', 'REVOKE wb_identity_guard FROM CURRENT_USER GRANTED BY CURRENT_USER RESTRICT;\n'+injectedGrant),'Authority not isolated'],
+ ] as const){
+  await expect(db.exec(badPatch)).rejects.toThrow(message);
+  await db.exec('ROLLBACK');
+  expect((await db.query("SELECT to_regrole('wb_admin_management') AS authority,to_regrole('wb_admin_locker') AS locker,to_regclass('wb_guard.admin_events') AS audit")).rows).toEqual([{authority:null,locker:null,audit:null}]);
+ }
+ await db.exec(phase6Patch);
+ expect((await db.query("SELECT proconfig FROM pg_proc WHERE oid='wb_guard.admin_lock()'::regprocedure")).rows[0]).toMatchObject({proconfig:expect.arrayContaining(['lock_timeout=2s'])});
+ const memberships=(await db.query("SELECT r.rolname AS authority,m.rolname AS member,g.rolname AS grantor,a.admin_option,a.inherit_option,a.set_option FROM pg_auth_members a JOIN pg_roles r ON r.oid=a.roleid JOIN pg_roles m ON m.oid=a.member JOIN pg_roles g ON g.oid=a.grantor WHERE r.rolname IN('wb_admin_management','wb_admin_locker') ORDER BY r.rolname")).rows;
+ expect(memberships).toEqual(['wb_admin_locker','wb_admin_management'].map(authority=>({authority,member:'postgres',grantor:'supabase_admin',admin_option:true,inherit_option:false,set_option:false})));
+ expect((await db.query("SELECT pg_has_role('postgres','wb_admin_management','SET') AS operator_set,pg_has_role('postgres','wb_admin_locker','USAGE') AS operator_inherit,pg_has_role('website_runtime','wb_admin_management','MEMBER') AS runtime_member,pg_has_role('website_runtime','wb_admin_locker','SET') AS runtime_set")).rows).toEqual([{operator_set:false,operator_inherit:false,runtime_member:false,runtime_set:false}]);
+ await db.exec('SET SESSION AUTHORIZATION fixture_setup');
+ for(const subject of [participant,psychologist,inactiveAdmin]) await expect(actor(subject,()=>db.query("SELECT wb_guard.admin_management('users','{}')"))).rejects.toThrow();
+ await expect(actor(admin,()=>db.query("SELECT wb_guard.admin_management('users','{}')"),false)).rejects.toThrow();
+ const call=(action:string,q:object)=>actor(admin,()=>db.query<{v: Record<string,unknown>}>("SELECT wb_guard.admin_management($1,$2::jsonb) AS v",[action,JSON.stringify(q)]));
+ const users=(await call('users',{role:'PARTICIPANT',limit:1})).rows[0].v;
+ expect(users.items).toHaveLength(1);expect(users.nextCursor).toBeTruthy();
+ expect(Object.keys((users.items as object[])[0]).sort()).toEqual(['active','createdAt','id','name','role','userType']);
+ expect((await call('users',{role:'PARTICIPANT',limit:1,cursor:users.nextCursor})).rows[0].v.items).toHaveLength(1);
+ expect((await call('user',{id:participant})).rows[0].v.role).toBe('PARTICIPANT');
+ await expect(call('users',{role:'OWNER'})).rejects.toThrow();
+ await expect(call('users',{limit:10000})).rejects.toThrow();
+ await expect(call('users',{clinical:true})).rejects.toThrow();
+ for(const table of ['assessment_scores','assessment_answers','consultation_messages','consent_audit_events']) expect((await db.query("SELECT has_table_privilege('wb_admin_management',$1,'SELECT') AS allowed",['public.'+table])).rows).toEqual([{allowed:false}]);
+ expect((await db.query("SELECT has_column_privilege('wb_admin_management','public.users','password_hash','SELECT') AS allowed")).rows).toEqual([{allowed:false}]);
+ await expect(actor(admin,()=>db.query('SELECT * FROM wb_guard.admin_events'))).rejects.toThrow();
+ await expect(actor(admin,()=>db.query('SELECT wb_guard.web_report($1,NULL)',[report]))).rejects.toThrow();
+ await expect(actor(admin,()=>db.query('SELECT wb_guard.read_messages($1)',[appointment]))).rejects.toThrow();
+},30000);
+it("Phase 6 admin projections are bounded, nonclinical and monitoring never finalizes sessions",async()=>{
+ const call=(action:string,q:object)=>actor(admin,()=>db.query<{v: Record<string,unknown>}>("SELECT wb_guard.admin_management($1,$2::jsonb) AS v",[action,JSON.stringify(q)]));
+ const now=(await db.query<{d:string}>("SELECT to_char(clock_timestamp() AT TIME ZONE 'Asia/Jakarta','YYYY-MM-DD') AS d")).rows[0].d;
+ const q={from:now,to:now};
+ const before=(await db.query('SELECT id,status,ended_at FROM consultation_sessions ORDER BY id')).rows;
+ const overview=(await call('overview',q)).rows[0].v;expect(overview.totalParticipants).toBe(2);expect(overview.clinicalIndicatorsEnabled).toBe(false);expect(overview.activePeriod).toBeTruthy();
+ const psy=(await call('psychologists',{...q,limit:1})).rows[0].v;expect(psy.items).toHaveLength(1);expect(psy.nextCursor).toBeTruthy();
+ const appointments=(await call('appointments',{...q,limit:1})).rows[0].v;expect(Array.isArray(appointments.items)).toBe(true);
+ for(const row of appointments.items as object[]) expect(Object.keys(row).sort()).toEqual(['consultationStatus','psychologistName','scheduledEndAt','scheduledStartAt','status','storedStatus']);
+ if(appointments.nextCursor) expect((await call('appointments',{...q,limit:1,cursor:appointments.nextCursor})).rows[0].v.items).toBeDefined();
+ expect((await db.query('SELECT id,status,ended_at FROM consultation_sessions ORDER BY id')).rows).toEqual(before);
+ expect((await call('periods',{})).rows[0].v.canCreate).toBe(true);
+ await expect(call('overview',{from:'2020-01-01',to:'2030-01-01'})).rejects.toThrow();
+});
+it("Phase 6 inactive period creation audits atomically without activating or altering usage",async()=>{
+ const command={name:'Phase 6 synthetic inactive',startDate:'2100-01-01',endDate:'2100-06-30',assessmentLimit:4};
+ const call=(action:string,q:object)=>actor(admin,()=>db.query<{v: Record<string,unknown>}>("SELECT wb_guard.admin_management($1,$2::jsonb) AS v",[action,JSON.stringify(q)]));
+ const before=(await db.query('SELECT id,status,completed_at FROM assessment_sessions ORDER BY id')).rows;
+ const made=(await call('create-period',command)).rows[0].v;expect(made.status).toBe('INACTIVE');expect(made.assessmentLimit).toBe(4);
+ await expect(call('create-period',command)).rejects.toThrow(/PERIOD_DUPLICATE/);
+ await expect(call('create-period',{...command,status:'ACTIVE'})).rejects.toThrow();
+ const today=(await db.query<{d:string}>("SELECT to_char(clock_timestamp() AT TIME ZONE 'Asia/Jakarta','YYYY-MM-DD') AS d")).rows[0].d;
+ const audit=(await call('audit',{from:today,to:today,actorUserId:admin})).rows[0].v.items as Array<Record<string,unknown>>;
+ expect(audit).toHaveLength(1);expect(audit[0]).toMatchObject({action:'PERIOD_CREATED',actorUserId:admin,targetId:made.id,outcome:'SUCCESS'});
+ expect(Object.keys(audit[0]).sort()).toEqual(['action','actorUserId','createdAt','id','newValue','outcome','previousValue','reason','targetId','targetType']);
+ expect((await db.query('SELECT id,status,completed_at FROM assessment_sessions ORDER BY id')).rows).toEqual(before);
+ expect((await db.query("SELECT id FROM academic_periods WHERE status='ACTIVE'")).rows).toEqual([{id:period}]);
+ await expect(actor(admin,()=>db.query('UPDATE wb_guard.admin_events SET outcome=outcome'))).rejects.toThrow();
+ await expect(actor(admin,()=>db.query('DELETE FROM wb_guard.admin_events'))).rejects.toThrow();
+});
+
+it("Phase 6 period transitions enforce dates, unfinished work, historical immutability and quota monotonicity",async()=>{
+ const call=(action:string,q:object)=>actor(admin,()=>db.query<{v: Record<string,unknown>}>("SELECT wb_guard.admin_management($1,$2::jsonb) AS v",[action,JSON.stringify(q)]));
+ const today=(await db.query<{d:string}>("SELECT to_char(clock_timestamp() AT TIME ZONE 'Asia/Jakarta','YYYY-MM-DD') AS d")).rows[0].d;
+ const made=(await call('create-period',{name:'Current synthetic replacement',startDate:today,endDate:today,assessmentLimit:4})).rows[0].v;
+ const unfinished=id(350);
+ // Fixture setup only; the assessment remains untouched by every admin command.
+ await db.query("INSERT INTO assessment_sessions(id,participant_id,academic_period_id,question_set_id,status,revision,processing_consent_at,processing_consent_version,updated_at) VALUES($1,$2,$3,$4,'IN_PROGRESS',0,now(),'assessment-processing-id-v1',now())",[unfinished,otherParticipant,period,id(100)]);
+ await expect(call('activate-period',{id:made.id,expectedActiveId:period,reason:'Approved test transition'})).rejects.toThrow(/PERIOD_HAS_IN_PROGRESS/);
+ await expect(call('deactivate-period',{id:period,reason:'Approved test transition'})).rejects.toThrow(/PERIOD_HAS_IN_PROGRESS/);
+ await expect(call('account-status',{id:otherParticipant,active:false,expectedActive:true,reason:'Approved test status'})).rejects.toThrow(/ACCOUNT_HAS_ACTIVE_WORK/);
+ expect((await db.query("SELECT status FROM assessment_sessions WHERE id=$1",[unfinished])).rows).toEqual([{status:'IN_PROGRESS'}]);
+ // Remove only this unsubmitted local fixture; never a hosted operation.
+ await db.query('DELETE FROM assessment_sessions WHERE id=$1',[unfinished]);
+ await expect(call('increase-quota',{id:period,assessmentLimit:0,reason:'Invalid decrease test'})).rejects.toThrow(/QUOTA_MUST_INCREASE/);
+ expect((await call('increase-quota',{id:period,assessmentLimit:100,reason:'Approved increase test'})).rows[0].v.assessmentLimit).toBe(100);
+ const before=(await db.query('SELECT id,status,completed_at FROM assessment_sessions ORDER BY id')).rows;
+ expect((await call('activate-period',{id:made.id,expectedActiveId:period,reason:'Approved test transition'})).rows[0].v.status).toBe('ACTIVE');
+ expect((await db.query("SELECT id FROM academic_periods WHERE status='ACTIVE'")).rows).toEqual([{id:made.id}]);
+ await expect(call('edit-period',{id:period,name:'Forbidden history edit',startDate:today,endDate:today,assessmentLimit:1,reason:'Historical edit test'})).rejects.toThrow(/PERIOD_IMMUTABLE/);
+ const second=(await call('create-period',{name:'Concurrent intent',startDate:today,endDate:today,assessmentLimit:4})).rows[0].v;
+ await expect(call('activate-period',{id:second.id,expectedActiveId:period,reason:'Stale activation intent'})).rejects.toThrow(/ADMIN_STATE_CONFLICT/);
+ const future=(await call('create-period',{name:'Future only',startDate:'2101-01-01',endDate:'2101-02-01',assessmentLimit:4})).rows[0].v;
+ await expect(call('activate-period',{id:future.id,expectedActiveId:made.id,reason:'Outside date test'})).rejects.toThrow(/PERIOD_OUTSIDE_DATES/);
+ expect((await db.query('SELECT id,status,completed_at FROM assessment_sessions ORDER BY id')).rows).toEqual(before);
+});
+it("Phase 6 account status is audited, protects admins, preserves consent and denies inactive identity/report access",async()=>{
+ const call=(q:object)=>actor(admin,()=>db.query("SELECT wb_guard.admin_management('account-status',$1::jsonb)",[JSON.stringify(q)]));
+ const before=(await db.query('SELECT id,revoked_at,expired_at FROM consents ORDER BY id')).rows;
+ await expect(call({id:admin,active:false,expectedActive:true,reason:'Forbidden self disable'})).rejects.toThrow();
+ await expect(call({id:inactiveAdmin,active:true,expectedActive:false,reason:'Forbidden admin enable'})).rejects.toThrow();
+ await expect(call({id:participant,active:false,expectedActive:true,reason:'Synthetic active-work denial'})).rejects.toThrow(/ACCOUNT_HAS_ACTIVE_WORK/);
+ // Complete the remaining isolated fixture states; no hosted records are touched.
+ await db.query("UPDATE appointments SET status='COMPLETED' WHERE participant_id=$1 AND status IN('PENDING','CONFIRMED','IN_PROGRESS')",[participant]);
+ await db.query("UPDATE consultation_sessions SET status='COMPLETED',ended_at=clock_timestamp() WHERE appointment_id IN(SELECT id FROM appointments WHERE participant_id=$1) AND status NOT IN('COMPLETED','CLOSED','NO_SHOW')",[participant]);
+ await call({id:participant,active:false,expectedActive:true,reason:'Synthetic status acceptance'});
+ await expect(actor(participant,()=>db.query('SELECT wb_guard.web_report($1,NULL)',[report]))).rejects.toThrow();
+ await expect(actor(psychologist,()=>db.query('SELECT wb_guard.web_report($1,NULL)',[report]))).rejects.toThrow();
+ expect((await actor(participant,()=>db.query('SELECT wb_guard.actor_role() AS role'))).rows).toEqual([{role:null}]);
+ await expect(call({id:participant,active:false,expectedActive:true,reason:'Stale account intent'})).rejects.toThrow(/ADMIN_STATE_CONFLICT/);
+ await call({id:participant,active:true,expectedActive:false,reason:'Restore synthetic account'});
+ expect((await db.query('SELECT id,revoked_at,expired_at FROM consents ORDER BY id')).rows).toEqual(before);
+ expect((await db.query("SELECT action,previous_value,new_value,reason FROM wb_guard.admin_events WHERE target_id=$1 ORDER BY created_at",[participant])).rows).toEqual([
+ {action:'ACCOUNT_STATUS_CHANGED',previous_value:{active:true},new_value:{active:false},reason:'Synthetic status acceptance'},
+ {action:'ACCOUNT_STATUS_CHANGED',previous_value:{active:false},new_value:{active:true},reason:'Restore synthetic account'}]);
+ await db.exec('SET SESSION AUTHORIZATION wb_admin_locker');
+ await expect(db.query('SELECT * FROM users')).rejects.toThrow();
+ await expect(db.query('UPDATE users SET is_active=false RETURNING id')).rejects.toThrow();
+ await db.exec('SET SESSION AUTHORIZATION fixture_setup');
+});
+
+it("Phase 6 audit failure rolls back the administrative mutation",async()=>{
+ await db.exec("CREATE FUNCTION public.fail_admin_audit() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'fixture audit failure'; END $$; CREATE TRIGGER fail_admin_audit BEFORE INSERT ON wb_guard.admin_events FOR EACH ROW EXECUTE FUNCTION public.fail_admin_audit()");
+ await expect(actor(admin,()=>db.query("SELECT wb_guard.admin_management('create-period',$1::jsonb)",[JSON.stringify({name:'Rollback synthetic period',startDate:'2102-01-01',endDate:'2102-02-01',assessmentLimit:2})]))).rejects.toThrow(/fixture audit failure/);
+ expect((await db.query("SELECT count(*)::int AS n FROM academic_periods WHERE name='Rollback synthetic period'")).rows).toEqual([{n:0}]);
+ await db.exec('DROP TRIGGER fail_admin_audit ON wb_guard.admin_events; DROP FUNCTION public.fail_admin_audit()');
+});

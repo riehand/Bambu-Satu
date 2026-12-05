@@ -1,0 +1,15 @@
+export type PeriodDetail = { id: string; name: string; startDate: string; endDate: string; assessmentLimit: number; status: string };
+export type Count = { status: string; count: number };
+export type Overview = { activeParticipants: number; activePsychologists: number; totalParticipants?: number;
+  students?: number; lecturers?: number; assessmentsStarted: number; assessmentsCompleted: number;
+  appointments: Count[]; consultations: Count[]; availability: Count[]; activePeriod: PeriodDetail | null;
+  clinicalIndicatorsEnabled: false; scope: { from: string; to: string; periodId?: string } };
+export type PeriodPage = { items: PeriodDetail[]; nextCursor: string | null; activePeriod: PeriodDetail | null; canCreate: boolean };
+export type PsychologistPage = { items: { id: string; name: string; active: boolean;
+  profile: null | { professionalTitle: string | null; qualification: string | null; areasOfFocus: string[]; languages: string[]; consultationMethod: string | null };
+  profileComplete?: boolean; appointmentCount?: number; consultationCount?: number; availability: Count[] }[]; nextCursor: string | null };
+export type AppointmentPage = { items: { status: string; storedStatus?: string; scheduledStartAt: string; scheduledEndAt: string;
+  psychologistName: string; consultationStatus: string | null }[]; nextCursor: string | null };
+export type AdminUser = { id: string; name: string; role: string; userType: string | null; active: boolean; createdAt: string };
+export type UserPage = { items: AdminUser[]; nextCursor: string | null };
+export type AuditPage = { items: { id: string; action: string; actorUserId: string; targetId: string; targetType: string; createdAt: string; previousValue: object|null; newValue: object|null; reason: string|null; outcome: string }[]; nextCursor: string | null };

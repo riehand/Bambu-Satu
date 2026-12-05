@@ -1,9 +1,9 @@
 import { beforeEach, expect, it, vi } from "vitest";
-const mocks=vi.hoisted(()=>({getUser:vi.fn(),findUnique:vi.fn(),getQuota:vi.fn(),getQuestions:vi.fn(),getSession:vi.fn(),startAssessmentSession:vi.fn(),saveAnswers:vi.fn(),submitAssessment:vi.fn(),getAssessmentHistory:vi.fn()}));
+const mocks=vi.hoisted(()=>({subject:vi.fn(),getUser:vi.fn(),findUnique:vi.fn(),getQuota:vi.fn(),getQuestions:vi.fn(),getSession:vi.fn(),startAssessmentSession:vi.fn(),saveAnswers:vi.fn(),submitAssessment:vi.fn(),getAssessmentHistory:vi.fn()}));
 vi.mock("@/lib/supabase/server",()=>({createClient:async()=>({auth:{getUser:mocks.getUser}})}));
 vi.mock("@/lib/prisma",()=>({prisma:{user:{findUnique:mocks.findUnique}}}));
 vi.mock("@/lib/dal/context", async importOriginal => ({
-  ...await importOriginal<typeof import("@/lib/dal/context")>(), gatewayMode: () => true, hasDatabaseRequest: () => true,
+  ...await importOriginal<typeof import("@/lib/dal/context")>(), gatewayMode: () => true, hasDatabaseRequest: () => true, verifiedDatabaseSubject: mocks.subject, databaseTransaction: async (work: () => Promise<unknown>) => work(),
 }));
 vi.mock("@/lib/assessment/service",()=>mocks);
 import {GET as quota} from "@/app/api/assessment/quota/route";
@@ -14,18 +14,25 @@ import {POST as start} from "@/app/api/assessment/sessions/route";
 import {PUT as save} from "@/app/api/assessment/sessions/[sessionId]/answers/route";
 import {POST as submit} from "@/app/api/assessment/sessions/[sessionId]/submit/route";
 import {AssessmentError} from "@/lib/assessment/errors";
+import {DalError} from "@/lib/dal/context";
 const origin="http://localhost:3000", id="00000000-0000-4000-8000-000000000001";
 const context={params:Promise.resolve({sessionId:id})};
 const request=(method="GET",body?:unknown,from=origin)=>new Request(`${origin}/api/assessment/questions`,{method,headers:{origin:from,"content-type":"application/json"},...(body===undefined?{}:{body:JSON.stringify(body)})});
 const handlers=[()=>quota(),()=>questions(request()),()=>session(request(),context),()=>history(),()=>start(request("POST",{processingConsent:true})),()=>save(request("PUT",{}),context),()=>submit(request("POST"),context)];
+it("rejects a previously authenticated inactive DAL actor as authorization failure", async()=>{
+  mocks.findUnique.mockRejectedValue(new DalError("ACTIVE_PROFILE_REQUIRED"));
+  const response=await quota();
+  expect(response.status).toBe(403);
+  expect(mocks.getQuota).not.toHaveBeenCalled();
+});
 beforeEach(()=>{
-  vi.resetAllMocks();process.env.SITE_URL=origin;
+  vi.resetAllMocks();mocks.subject.mockReturnValue(id);process.env.SITE_URL=origin;
   mocks.getUser.mockResolvedValue({data:{user:{id,email_confirmed_at:"2026-10-23"}},error:null});
   mocks.findUnique.mockResolvedValue({id,role:"PARTICIPANT",isActive:true});
   mocks.startAssessmentSession.mockResolvedValue({assessmentSessionId:id,resumed:false});
 });
 it.each(handlers.map((fn,index)=>({fn,index})))("endpoint $index rejects unverified identities",async({fn})=>{
-  mocks.getUser.mockResolvedValue({data:{user:null},error:new Error("invalid")});const response=await fn();expect(response.status).toBe(401);expect(response.headers.get("cache-control")).toContain("no-store");
+  mocks.getUser.mockResolvedValue({data:{user:null},error:new Error("invalid")});mocks.subject.mockImplementation(()=>{throw new DalError("AUTH_REQUIRED");});const response=await fn();expect(response.status).toBe(401);expect(response.headers.get("cache-control")).toContain("no-store");
 });
 it.each(handlers.map((fn,index)=>({fn,index})))("endpoint $index rejects psychologist access",async({fn})=>{
   mocks.findUnique.mockResolvedValue({id,role:"PSYCHOLOGIST",isActive:true});expect((await fn()).status).toBe(403);
