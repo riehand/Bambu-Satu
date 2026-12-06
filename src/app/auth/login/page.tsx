@@ -83,15 +83,15 @@ function LoginForm() {
 
         {(resendMessage || notice) && <div role="status" className="mb-6 p-4 bg-green-50 text-green-800 rounded-lg text-sm border border-green-100">{resendMessage || notice}</div>}
         {(error || reason) && (
-          <div role="alert" className="mb-6 p-4 bg-red-50 text-red-600 rounded-lg text-sm border border-red-100">
+          <div role="alert" id="login-error" className="mb-6 p-4 bg-red-50 text-red-600 rounded-lg text-sm border border-red-100">
             {error || reason}
           </div>
         )}
 
-        <form onSubmit={handleSubmit} className="space-y-5">
+        <form aria-busy={loading} onSubmit={handleSubmit} className="space-y-5">
           <div>
             <label htmlFor="email" className="block text-sm font-medium text-gray-700 mb-1">Email</label>
-            <input id="email" type="email" name="email" autoComplete="username" required value={formData.email} onChange={handleChange} className="w-full px-4 py-2 border border-gray-200 rounded-lg focus:ring-2 focus:ring-brand-soft outline-none transition-all" placeholder="Masukkan email Anda" />
+            <input id="email" aria-describedby={error || reason ? "login-error" : undefined} type="email" name="email" autoComplete="username" required value={formData.email} onChange={handleChange} className="w-full px-4 py-2 border border-gray-200 rounded-lg focus:ring-2 focus:ring-brand-soft outline-none transition-all" placeholder="Masukkan email Anda" />
           </div>
 
           <div>
@@ -99,7 +99,7 @@ function LoginForm() {
               <label htmlFor="password" className="block text-sm font-medium text-gray-700">Password</label>
             </div>
             <div className="relative">
-              <input id="password" type={showPassword ? "text" : "password"} name="password" autoComplete="current-password" required value={formData.password} onChange={handleChange} className="w-full px-4 py-2 border border-gray-200 rounded-lg focus:ring-2 focus:ring-brand-soft outline-none" placeholder="Masukkan password Anda" />
+              <input id="password" aria-describedby={error || reason ? "login-error" : undefined} type={showPassword ? "text" : "password"} name="password" autoComplete="current-password" required value={formData.password} onChange={handleChange} className="w-full px-4 py-2 border border-gray-200 rounded-lg focus:ring-2 focus:ring-brand-soft outline-none" placeholder="Masukkan password Anda" />
               <button type="button" aria-pressed={showPassword} aria-label={showPassword ? "Sembunyikan password" : "Tampilkan password"} onClick={() => setShowPassword(!showPassword)} className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 text-sm font-medium">
                 {showPassword ? "Sembunyikan" : "Tampilkan"}
               </button>

@@ -4,5 +4,27 @@
   --color-brand-soft: #6FCF97;
   --color-brand-dark: #3BAA70;
   --color-brand-mint: #F4FBF6;
-  --font-sans: var(--font-inter), sans-serif;
+
+}
+@theme inline {
+  --font-sans: var(--font-inter), Arial, sans-serif;
+}
+:root {
+  --wb-ink: #193f35;
+  --wb-green: #227b55;
+  --wb-muted: #536b60;
+  --wb-border: #dce8e1;
+  --wb-mint: #f3faf6;
+  --wb-pale: #e5f5ec;
+}
+body { font-family: var(--font-inter), Arial, sans-serif; }
+:where(a, button, input, select, textarea, summary, [tabindex]):focus-visible {
+  outline: 3px solid #227b55; outline-offset: 3px;
+}
+:where(input, select, textarea) { accent-color: #227b55; }
+dialog { margin: auto; max-height: calc(100dvh - 32px); overflow-y: auto; color: #193f35; background: white; }
+dialog::backdrop { background: rgb(25 63 53 / .4); }
+dialog textarea { width: 100%; min-height: 100px; padding: 12px; border: 1px solid #a8b9ae; border-radius: 8px; font: inherit; }
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
 }

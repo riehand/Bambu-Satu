@@ -7,7 +7,8 @@ import type { ChatCommand } from "@/lib/validations/chat";
 import "./chat-panel.css";
 
 type Failure = Error & { status?: number };
-const time = (value: string) => new Intl.DateTimeFormat("id-ID", { dateStyle: "short", timeStyle: "medium", timeZone: "Asia/Jakarta" }).format(new Date(value));
+const timeFormatter = new Intl.DateTimeFormat("id-ID", { dateStyle: "short", timeStyle: "medium", timeZone: "Asia/Jakarta" });
+const time = (value: string) => timeFormatter.format(new Date(value));
 function mergeMessages(current: ChatMessage[], incoming: ChatMessage[]) {
   const unique = new Map(current.map(item => [item.id, item]));
   for (const item of incoming) unique.set(item.id, item);
@@ -95,7 +96,7 @@ function ChatPanel({ appointmentId }: { appointmentId: string }) {
       mounted.current = false; clearInterval(timer); if (expiry.current) clearTimeout(expiry.current);
       reader.current?.abort(); writer.current?.abort();
       readBusy.current = false;
-      document.removeEventListener("visibilitychange", poll); window.removeEventListener("online", poll);
+      document.removeEventListener("visibilitychange", poll); window.removeEventListener("online", poll); window.removeEventListener("offline", offline);
     };
   }, [refresh]);
 
@@ -137,7 +138,7 @@ function ChatPanel({ appointmentId }: { appointmentId: string }) {
     }
   }
   return <section className="consultation-chat" aria-label="Chat konsultasi privat" aria-busy={loading || sending}>
-    <h5>Percakapan dengan peserta dan psikolog</h5>
+    <h3>Percakapan dengan peserta dan psikolog</h3>
     <p>Hanya peserta dan psikolog yang ditugaskan dapat membaca dan mengirim pesan selama sesi aktif. Draf tidak disimpan di perangkat setelah halaman ditutup.</p>
     {loading && <p role="status">Memuat pesan...</p>}
     {error && <p role="alert">{error}</p>}
@@ -158,11 +159,11 @@ function ChatPanel({ appointmentId }: { appointmentId: string }) {
       <label htmlFor={`chat-${appointmentId}`}>Pesan konsultasi</label>
       <textarea id={`chat-${appointmentId}`} rows={3} maxLength={CHAT_BODY_LIMIT} value={draft} disabled={!canSend || sending || pending !== null}
         aria-describedby={`chat-limit-${appointmentId}`} onChange={event => { setDraft(event.target.value); setConfirmed(false); }}/>
-      <small id={`chat-limit-${appointmentId}`}>Maksimal {CHAT_BODY_LIMIT} karakter. Hanya teks; lampiran tidak tersedia.</small>
+      <small id={`chat-limit-${appointmentId}`}>{draft.length}/{CHAT_BODY_LIMIT} karakter. Hanya teks; lampiran tidak tersedia.</small>
       <button className="wb-button ph-button" type="submit" disabled={!canSend || sending || (!pending && !draft.trim())}>{sending ? "Mengirim..." : pending ? "Coba kirim ulang" : "Kirim pesan"}</button>
     </form>
     {sending && <p role="status">Menunggu konfirmasi server...</p>}
-    {sendError && <p role="alert">{sendError} Retry memakai identitas pesan yang sama.</p>}
+    {sendError && <p role="alert">{sendError} Pengiriman ulang memakai identitas pesan yang sama.</p>}
     {confirmed && <p role="status">Pesan dikonfirmasi server.</p>}
   </section>;
 }

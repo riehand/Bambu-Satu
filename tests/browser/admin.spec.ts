@@ -143,3 +143,17 @@ test("period activation submits expected active identity and reason; audit is re
  await expect(form.getByRole("alert")).toContainText("asesmen berlangsung");expect(command).toEqual({action:"activate-period",expectedActiveId:null,reason:"Transisi periode uji"});
  await tab(page,"Audit administratif").click();const table=page.getByRole("table",{name:"Event administratif"});await expect(table).toContainText("ACCOUNT_STATUS_CHANGED");await expect(table).toContainText("Uji administratif");await expect(table.getByRole("button")).toHaveCount(0);
 });
+
+
+test("operational tables remain keyboard scrollable at five viewport widths", async ({ page }) => {
+ await mock(page); await page.goto("/?view=admin");
+ await page.getByRole("button", { name: "Periode akademik", exact: true }).click();
+ const region=page.getByRole("region", { name: "Tabel operasional, gulir untuk melihat seluruh kolom" });
+ await expect(region).toBeVisible();
+ for(const width of [360,390,768,1024,1440]) {
+  await page.setViewportSize({width,height:900});
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBe(true);
+  await region.focus(); await expect(region).toBeFocused();
+ }
+ await expect(page.locator('.admin-status').first()).toContainText('Nonaktif');
+});

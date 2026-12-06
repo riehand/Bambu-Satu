@@ -38,7 +38,7 @@ test("booking sends optional note through the existing API only after explicit c
 test("shared report uses authorized summary and clears it on close or rejected recheck", async ({ page }) => {
   let allowed = true;
   await page.route("**/api/psychologist/appointments", route => route.fulfill({ json: success([{ appointmentId: "appointment", status: "CONFIRMED", scheduledStartAt: "2030-01-01T02:00:00Z", scheduledEndAt: "2030-01-01T04:00:00Z", participant: { fullName: "Peserta Sintetis", userType: "STUDENT" }, reportAccess: { status: "AVAILABLE", reportId } }]) }));
-  await page.route(`**/api/reports/${reportId}`, route => route.fulfill(allowed ? { json: success({ id: reportId, assessmentDate: "2029-12-01T02:00:00Z", scores: { depression: { score: 0, category: "NORMAL" }, anxiety: { score: 0, category: "NORMAL" }, stress: { score: 0, category: "NORMAL" }, wemwbs: { score: 42 } } }) } : { status: 403, json: { success: false } }));
+  await page.route(`**/api/reports/${reportId}?appointmentId=*`, route => route.fulfill(allowed ? { json: success({ id: reportId, assessmentDate: "2029-12-01T02:00:00Z", scores: { depression: { score: 0, category: "NORMAL" }, anxiety: { score: 0, category: "NORMAL" }, stress: { score: 0, category: "NORMAL" }, wemwbs: { score: 42 } } }) } : { status: 403, json: { success: false } }));
   await page.goto("/?view=psychologist-appointments");
   await page.getByRole("button", { name: "Lihat laporan bersama" }).click();
   await expect(page.getByRole("region", { name: "Laporan yang dibagikan" })).toContainText("WEMWBS");
@@ -53,9 +53,9 @@ test("admin policy-dependent views explain unavailable actions without creating 
   await page.route("**/api/**", route => { if (route.request().method() !== "GET") mutations.push(route.request().url()); return route.fulfill({ status: 503, json: { success: false, error: { message: "Layanan belum tersedia" } } }); });
   await page.goto("/?view=admin");
   await page.getByRole("button", { name: "Pengguna & peran", exact: true }).click();
-  await expect(page.getByRole("heading", { name: "Kelola akun, bukan laporan pribadi." })).toBeVisible();
-  await page.getByRole("button", { name: "Consent & audit", exact: true }).click();
-  await expect(page.getByText(/gateway yang disetujui/)).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Pengguna dan peran" })).toBeVisible();
+  await page.getByRole("button", { name: "Audit administratif", exact: true }).click();
+  await expect(page.getByText(/Metadata append-only/)).toBeVisible();
   expect(mutations).toEqual([]);
 });
 
@@ -67,7 +67,7 @@ test("admin monitor renders existing operational counts and applies date filters
     return route.fulfill({ status: 503, json: { success: false } });
   });
   await page.goto("/?view=admin");
-  await page.getByRole("button", { name: "Lihat statistik layanan", exact: true }).click();
+  await page.getByRole("button", { name: "Statistik layanan", exact: true }).click();
   await expect(page.locator(".admin-kpis dd")).toHaveText(["7", "2", "8", "6", "3"]);
   await page.getByLabel("Dari tanggal", { exact: true }).fill("2030-01-15");
   await page.getByRole("button", { name: "Terapkan filter" }).click();

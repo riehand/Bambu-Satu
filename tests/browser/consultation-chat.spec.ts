@@ -206,3 +206,20 @@ test("recoverable disconnect preserves draft and incremental cursor without disp
  expect(state.reads.at(-1)).toContain("after=latest");
  expect(state.commands).toHaveLength(0);
 });
+
+
+test("closing chat removes its offline listener and remount does not accumulate listeners",async({page})=>{
+ await page.addInitScript(()=>{
+  const add=window.addEventListener.bind(window),remove=window.removeEventListener.bind(window);
+  const listeners=new Set<EventListenerOrEventListenerObject>();
+  Object.defineProperty(window,'offlineListenerCount',{get:()=>listeners.size});
+  window.addEventListener=((type:string,listener:EventListenerOrEventListenerObject,options?:boolean|AddEventListenerOptions)=>{if(type==='offline')listeners.add(listener);add(type,listener,options);}) as typeof window.addEventListener;
+  window.removeEventListener=((type:string,listener:EventListenerOrEventListenerObject,options?:boolean|EventListenerOptions)=>{if(type==='offline')listeners.delete(listener);remove(type,listener,options);}) as typeof window.removeEventListener;
+ });
+ await mock(page);await open(page);
+ const count=()=>page.evaluate(()=>Reflect.get(window,'offlineListenerCount'));
+ expect(await count()).toBe(1);
+ await page.getByRole('button',{name:'Tutup chat',exact:true}).click();expect(await count()).toBe(0);
+ await page.getByRole('button',{name:'Buka chat konsultasi',exact:true}).click();expect(await count()).toBe(1);
+ await input(page).fill('Draf sintetis');await expect(page.getByText('13/2000 karakter.',{exact:false})).toBeVisible();
+});
