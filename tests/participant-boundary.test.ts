@@ -1,10 +1,16 @@
 import { beforeEach, expect, it, vi } from "vitest";
-const state = vi.hoisted(() => ({ active: false, getUser: vi.fn(), lookup: vi.fn(), verify: vi.fn() }));
+const state = vi.hoisted(() => ({ active: false, verifiedId: null as string | null, getUser: vi.fn(), lookup: vi.fn(), verify: vi.fn() }));
 vi.mock("next/server", async importOriginal => ({ ...await importOriginal<typeof import("next/server")>(), connection: async () => {} }));
 vi.mock("@/lib/dal/context", async importOriginal => {
   const actual = await importOriginal<typeof import("@/lib/dal/context")>();
   return { ...actual, gatewayMode: () => true, hasDatabaseRequest: () => state.active,
-    withVerifiedDatabaseRequest: state.verify };
+    withVerifiedDatabaseRequest: state.verify,
+    verifiedDatabaseSubject: () => {
+      if (!state.active || !state.verifiedId) {
+        throw new actual.DalError("VERIFIED_REQUEST_REQUIRED");
+      }
+      return state.verifiedId;
+    } };
 });
 vi.mock("@/lib/supabase/server", () => ({ createClient: async () => ({ auth: { getUser: state.getUser } }) }));
 vi.mock("@/lib/prisma", () => ({ prisma: { user: { findUnique: state.lookup } } }));
@@ -16,13 +22,19 @@ import { getCurrentProfile, requirePageRole, withApplicationDatabase } from "@/l
 import { loadAssessmentData } from "@/lib/assessment/page-data";
 const profile = { id: "verified-participant", role: "PARTICIPANT", isActive: true };
 beforeEach(() => {
-  vi.resetAllMocks(); state.active = false;
+  vi.resetAllMocks(); state.active = false; state.verifiedId = null;
   state.getUser.mockResolvedValue({ data: { user: { id: profile.id, email_confirmed_at: "2026-01-01" } }, error: null });
   state.verify.mockImplementation(async (auth, work) => {
     const { data, error } = await auth.getUser();
     if (error || !data.user?.email_confirmed_at) throw new DalError("AUTH_REQUIRED");
     state.active = true;
-    try { return await work(); } finally { state.active = false; }
+    state.verifiedId = data.user.id;
+    try {
+      return await work();
+    } finally {
+      state.active = false;
+      state.verifiedId = null;
+    }
   });
   state.lookup.mockImplementation(async () => {
     expect(state.active).toBe(true);

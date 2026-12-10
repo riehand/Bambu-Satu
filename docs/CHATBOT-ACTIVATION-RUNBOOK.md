@@ -1,3 +1,9 @@
+> **SUPERSEDED - 10 December 2026:**
+> Historical procedure. Do not execute its provisioning
+> or activation commands against the current hosted database.
+> Current specification:
+> [CHATBOT-INTEGRATION-CURRENT.md](CHATBOT-INTEGRATION-CURRENT.md).
+
 > **Phase 8A.2 update (6 December 2026):** owner confirms operator preflight passed with empty key/policy, PG17.11 and published instrument metadata. No hosted execution in Phase 8A.2. Decisions: explicit selection, 90 days, OpenAI API, no permanent score copies. Approval reference/wording and actual provider retention remain required inputs. Executable commands and recovery semantics: [provisioning report](PHASE8A2-CHATBOT-PROVISIONING.md). Separate approval: [controlled activation](CHATBOT-CONTROLLED-ACTIVATION.md). Consumer contract: [FastAPI explicit handover](CHATBOT-FASTAPI-EXPLICIT-HANDOVER.md). Do not rerun migrations or activate latest fallback.
 
 # Chatbot activation runbook ? operator review only
