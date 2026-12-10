@@ -1,0 +1,12 @@
+# Function-specific configuration only; no database migration or Auth hook changes.
+[functions.wellbeing-signer]
+entrypoint = "../build/edge-signer/index.js"
+# The handler verifies every user JWT through project-pinned Auth /user.
+# Legacy gateway verification does not support all current JWT/key formats.
+verify_jwt = false
+
+# Prepared only: do not deploy until worker/Auth activation is approved.
+[functions.wellbeing-pdf-worker]
+entrypoint = "../build/edge-worker/index.js"
+# Server-to-server bearer checked timing-safely; job/ticket authority comes from SQL gateways.
+verify_jwt = false

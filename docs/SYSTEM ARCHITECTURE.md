@@ -321,6 +321,8 @@ Completed Assessment
 
 Database stores report metadata and private storage key, not unrestricted public file URLs.
 
+Phase 2 writes `PENDING` report metadata. When a participant views a completed assessment, the server may generate the PDF with `pdf-lib` and embedded Noto Sans fonts, using only persisted Phase 2 scores. The private bucket uses the server-only `SUPABASE_SECRET_KEY`. The key is deterministic from the validated report UUID; upload is create-only (`upsert: false`). On a conflict or uncertain upload result, the server reads back and validates the existing PDF before it can recover metadata. A short conditional PostgreSQL update sets `GENERATED` only after artifact verification. No transaction or row lock remains open during PDF generation or any Storage network operation. Failed attempts keep the report `PENDING`, leave its artifact metadata unset, and do not change the completed assessment or scores. A retry can reconcile a valid uploaded artifact after a database failure. No worker, queue, or additional persisted status is used.
+
 # 12. Consent Module
 
 Consent is a first-class domain concern.
@@ -328,7 +330,8 @@ Consent is a first-class domain concern.
 Types:
 ```text
 CHATBOT_REPORT_ACCESS
-PSYCHOLOGIST_REPORT_ACCESS
+APPOINTMENT_REPORT_ACCESS
+STANDALONE_REPORT_ACCESS
 PSYCHOLOGIST_CONTACT_ACCESS
 ```
 
@@ -339,6 +342,12 @@ assessment/report
 target psychologist or target system
 purpose
 ```
+
+Appointment grants require an appointment ID and match the appointment's participant, exact report, and psychologist. Standalone grants have no appointment association and are evaluated independently. Revoking an appointment grant immediately removes that grant's authorization but does not cancel the appointment or close consultation; any matching standalone grant is checked separately. Re-consent creates a new audited grant and never reactivates revoked or expired records.
+
+Appointment-linked report authorization ends at the earliest applicable event: explicit revocation, assigned psychologist early close, scheduled end, authorized cancellation, or confirmed terminal no-show. The report API checks state and server time on each request; it does not wait for a delayed auto-close job. Standalone access remains active until revoked and does not inherit appointment expiry.
+
+When a consent-list, revoke, re-consent, or report API first observes an appointment grant that has expired by time or terminal lifecycle state, it records `expired_at` at the effective event time and appends one `EXPIRED` event in the same transaction. The access decision is made from current state/server time before materialization. Audit `actor_type` is `USER` with a user ID for a known psychologist close/completion, or `SYSTEM` with a null user ID for system-observed expiry. Future lifecycle writers must call the same expiry path when they perform a terminal transition.
 
 # 13. Psychologist Module
 
@@ -370,6 +379,7 @@ date + session_type + availability
 No arbitrary standard time slots.
 
 At most one participant per psychologist/date/session.
+Availability reads omit slots whose start has passed. Past no-show slots are never automatically reopened; only an authorized transition may release a slot when reuse remains permitted.
 
 # 15. Appointment Module
 
@@ -390,11 +400,16 @@ Booking MUST be transactionally safe:
 BEGIN
 lock/check availability
 if status != AVAILABLE: fail
+validate latest completed combined assessment and owned GENERATED report
+require fresh explicit booking consent
 create appointment CONFIRMED
 update availability -> BOOKED
 create consultation_session
+create APPOINTMENT_REPORT_ACCESS with required appointment_id
 COMMIT
 ```
+
+Any failure rolls back the slot, appointment, consultation session, and consent. Booking rejects slots whose scheduled start has passed.
 
 # 16. Consultation Module
 
@@ -544,6 +559,8 @@ Do NOT trust original filename as storage path.
 
 Use S3-compatible private storage or equivalent.
 
+Assessment reports MUST use the private `assessment-reports` bucket and the authenticated server proxy. Their paths are derived only from validated report metadata. Every download rechecks the owner or current B3 consent authorization and verifies the PDF; it streams with `Cache-Control: private, no-store` and attachment disposition. Assessment report endpoints MUST NOT return public or reusable signed URLs. The Storage secret key MUST remain server-only.
+
 Store:
 - assessment report PDF;
 - consultation image attachment;
@@ -609,7 +626,7 @@ At +15:
 NO_SHOW
 ```
 
-Reschedule may exist only as recovery for failed/no-show appointment, not as follow-up.
+Reschedule eligibility and cutoff remain unresolved until approved. Prior requirements considered upcoming appointments as possible candidates; do not infer a terminal-state-only rule. Reschedule, when authorized, preserves the original, creates a linked replacement with fresh consent, and replaces slots transactionally. Completed consultations cannot become follow-up sessions.
 
 # 27. Notification Module
 

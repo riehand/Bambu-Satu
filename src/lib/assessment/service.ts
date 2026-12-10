@@ -1,4 +1,5 @@
 import "server-only";
+import { gatewayMode, assertDatabaseActor } from "@/lib/dal/context";
 import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { calculateDass21 } from "./scoring/dass21";
@@ -23,6 +24,7 @@ const sessionSelect = {
 // Session revisions additionally protect competing browser tabs.
 async function participantTransaction<T>(participantId: string, work: (tx: DB) => Promise<T>) {
   return prisma.$transaction(async tx => {
+    if (gatewayMode()) assertDatabaseActor(participantId, "PARTICIPANT");
     await tx.$queryRaw`SELECT id FROM public.users WHERE id = ${participantId}::uuid FOR UPDATE`;
     return work(tx);
   }, { isolationLevel: Prisma.TransactionIsolationLevel.ReadCommitted, maxWait: 5000, timeout: 15000 });
@@ -31,6 +33,10 @@ export async function getActiveAcademicPeriod(db: DB = prisma) {
   const periods = await db.academicPeriod.findMany({ where: { status: "ACTIVE" }, take: 2 });
   if (periods.length > 1) throw new AssessmentError("ACADEMIC_PERIOD_CONFLICT", "Periode asesmen belum dapat digunakan.", 503);
   return periods[0] ?? null;
+}
+async function withinEffectiveDates(db: DB, period: { startDate: Date; endDate: Date }) {
+  const [clock] = await db.$queryRaw<Array<{ today: string }>>`SELECT to_char(clock_timestamp() AT TIME ZONE 'Asia/Jakarta','YYYY-MM-DD') AS today`;
+  return period.startDate.toISOString().slice(0,10) <= clock.today && clock.today <= period.endDate.toISOString().slice(0,10);
 }
 async function requirePeriod(db: DB, expectedId?: string) {
   await db.$queryRaw`SELECT id FROM academic_periods WHERE status = 'ACTIVE' FOR SHARE`;
@@ -60,6 +66,7 @@ export async function getQuota(participantId: string) {
       select: { id: true, questionSetId: true, updatedAt: true, _count: { select: { answers: true } } } }),
   ]);
   let availability: { code: string; message: string } | null = null;
+  if (!inProgress && !await withinEffectiveDates(prisma, period)) availability = { code: "PERIOD_OUTSIDE_DATES", message: "Periode berada di luar tanggal efektif. Asesmen baru belum dapat dimulai." };
   // Resume uses the session's immutable content version, not a newer release.
   try { await approvedContent(prisma, inProgress?.questionSetId); } catch (error) {
     if (!(error instanceof AssessmentError)) throw error;
@@ -76,6 +83,7 @@ export async function startAssessmentSession(participantId: string, processingCo
     const period = await requirePeriod(tx);
     const existing = await tx.assessmentSession.findFirst({ where: { participantId, academicPeriodId: period.id, status: "IN_PROGRESS" } });
     if (existing) return { assessmentSessionId: existing.id, status: existing.status, academicPeriodId: period.id, startedAt: existing.startedAt.toISOString(), resumed: true };
+    if (!await withinEffectiveDates(tx, period)) throw new AssessmentError("PERIOD_OUTSIDE_DATES", "Asesmen baru hanya dapat dimulai dalam tanggal efektif periode (WIB).", 409);
     if (await completedCount(tx, participantId, period.id) >= period.assessmentLimit)
       throw new AssessmentError("ASSESSMENT_QUOTA_EXCEEDED", "Kuota asesmen untuk periode ini telah habis.", 409);
     const content = await approvedContent(tx);
@@ -142,6 +150,10 @@ export async function submitAssessment(sessionId: string, participantId: string,
   const parsed = submitAssessmentSchema.safeParse(input);
   if (!parsed.success) throw new AssessmentError("VALIDATION_ERROR", "Versi jawaban diperlukan sebelum mengirim asesmen.", 422);
   return participantTransaction(participantId, async tx => {
+    if (gatewayMode()) {
+      await tx.$queryRaw`SELECT wb_guard.submit_assessment(${sessionId}::uuid,${parsed.data.expectedRevision}::integer)`;
+      return submissionResult(await ownedSession(tx, sessionId, participantId));
+    }
     const session = await ownedSession(tx, sessionId, participantId);
     // A retry after a lost completion response returns the original result.
     if (session.status === "COMPLETED") return submissionResult(session);

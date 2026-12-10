@@ -1,0 +1,9 @@
+{
+  "policyVersion": "chatbot-assessment-sharing-v1",
+  "approvalReference": "",
+  "recipient": "",
+  "processingScope": "",
+  "durationSeconds": 7776000,
+  "retention": "",
+  "withdrawal": ""
+}
