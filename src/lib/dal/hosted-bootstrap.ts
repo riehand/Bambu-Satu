@@ -18,9 +18,11 @@ export async function installStagingRuntime() {
   const publishable = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
   if (edge ? !publishable?.startsWith("sb_publishable_") : !token || !/^[a-f0-9]{64}$/.test(token)) throw new Error("SIGNER_CONFIGURATION_REQUIRED");
   const client = new PrismaClient({ datasources: { db: { url: stagingDatabase(process.env.DATABASE_URL, "website_runtime", ref) } }, log: [] });
-  try {
-    await verifyRestrictedRole(client, "website_runtime");
-    await installHostedRuntime(client, audience, async (payload, accessToken) => {
+  let stage = "DATABASE_ROLE_VERIFICATION";
+try {
+  await verifyRestrictedRole(client, "website_runtime");
+  stage = "RUNTIME_INSTALLATION";
+  await installHostedRuntime(client, audience, async (payload, accessToken) => {
       if (!accessToken) throw new Error("AUTH_REQUIRED");
       const response = await fetch(endpoint, { method: "POST", redirect: "error", cache: "no-store",
         signal: AbortSignal.timeout(5000), headers: { "Content-Type": "application/json", Authorization: `Bearer ${edge ? accessToken : token}`, ...(edge ? { apikey: publishable! } : {}) },
@@ -30,5 +32,31 @@ export async function installStagingRuntime() {
       if (typeof result.mac !== "string" || !/^[a-f0-9]{64}$/.test(result.mac)) throw new Error("SIGNER_UNAVAILABLE");
       return result.mac;
     });
-  } catch { await client.$disconnect(); throw new Error("STAGING_RUNTIME_UNAVAILABLE"); }
+  } catch (error) {
+  const details = error as {
+    code?: unknown;
+    errorCode?: unknown;
+    message?: unknown;
+  } | null;
+
+  const rawCode = details?.code ?? details?.errorCode;
+
+  const safeCode =
+    typeof rawCode === "string" && /^P\d{4}$/.test(rawCode)
+      ? rawCode
+      : details?.message === "UNSAFE_RUNTIME"
+        ? "UNSAFE_RUNTIME"
+        : details?.message === "STAGING_RUNTIME_REQUIRED"
+          ? "STAGING_RUNTIME_REQUIRED"
+          : "UNKNOWN_RUNTIME_ERROR";
+
+  console.error("[WellBeing] Hosted bootstrap failed", {
+    stage,
+    code: safeCode,
+  });
+
+  await client.$disconnect().catch(() => undefined);
+
+  throw new Error("STAGING_RUNTIME_UNAVAILABLE");
+}
 }
