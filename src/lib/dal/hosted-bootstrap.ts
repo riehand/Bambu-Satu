@@ -18,45 +18,81 @@ export async function installStagingRuntime() {
   const publishable = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
   if (edge ? !publishable?.startsWith("sb_publishable_") : !token || !/^[a-f0-9]{64}$/.test(token)) throw new Error("SIGNER_CONFIGURATION_REQUIRED");
   const client = new PrismaClient({ datasources: { db: { url: stagingDatabase(process.env.DATABASE_URL, "website_runtime", ref) } }, log: [] });
-  let stage = "DATABASE_ROLE_VERIFICATION";
-try {
-  await verifyRestrictedRole(client, "website_runtime");
-  stage = "RUNTIME_INSTALLATION";
-  await installHostedRuntime(client, audience, async (payload, accessToken) => {
+  let stage = "DATABASE_CONNECTION";
+
+  try {
+    await client.$connect();
+
+    stage = "DATABASE_ROLE_VERIFICATION";
+    await verifyRestrictedRole(client, "website_runtime");
+    stage = "RUNTIME_INSTALLATION";
+    await installHostedRuntime(client, audience, async (payload, accessToken) => {
       if (!accessToken) throw new Error("AUTH_REQUIRED");
-      const response = await fetch(endpoint, { method: "POST", redirect: "error", cache: "no-store",
+      const response = await fetch(endpoint, {
+        method: "POST", redirect: "error", cache: "no-store",
         signal: AbortSignal.timeout(5000), headers: { "Content-Type": "application/json", Authorization: `Bearer ${edge ? accessToken : token}`, ...(edge ? { apikey: publishable! } : {}) },
-        body: JSON.stringify(edge ? { payload } : { payload, accessToken }) });
+        body: JSON.stringify(edge ? { payload } : { payload, accessToken })
+      });
       if (!response.ok) throw new Error("SIGNER_UNAVAILABLE");
       const result = await response.json();
       if (typeof result.mac !== "string" || !/^[a-f0-9]{64}$/.test(result.mac)) throw new Error("SIGNER_UNAVAILABLE");
       return result.mac;
     });
   } catch (error) {
-  const details = error as {
-    code?: unknown;
-    errorCode?: unknown;
-    message?: unknown;
-  } | null;
+    const details = error as {
+      name?: unknown;
+      code?: unknown;
+      errorCode?: unknown;
+      message?: unknown;
+    } | null;
 
-  const rawCode = details?.code ?? details?.errorCode;
+    const message =
+      typeof details?.message === "string"
+        ? details.message
+        : "";
 
-  const safeCode =
-    typeof rawCode === "string" && /^P\d{4}$/.test(rawCode)
-      ? rawCode
-      : details?.message === "UNSAFE_RUNTIME"
-        ? "UNSAFE_RUNTIME"
-        : details?.message === "STAGING_RUNTIME_REQUIRED"
-          ? "STAGING_RUNTIME_REQUIRED"
-          : "UNKNOWN_RUNTIME_ERROR";
+    const rawCode = details?.code ?? details?.errorCode;
 
-  console.error("[WellBeing] Hosted bootstrap failed", {
-    stage,
-    code: safeCode,
-  });
+    let safeCode = "UNKNOWN_RUNTIME_ERROR";
 
-  await client.$disconnect().catch(() => undefined);
+    if (typeof rawCode === "string" && /^P\d{4}$/.test(rawCode)) {
+      safeCode = rawCode;
+    } else if (message === "UNSAFE_RUNTIME") {
+      safeCode = "UNSAFE_RUNTIME";
+    } else if (message === "STAGING_RUNTIME_REQUIRED") {
+      safeCode = "STAGING_RUNTIME_REQUIRED";
+    } else if (/could not locate.*query engine/i.test(message)) {
+      safeCode = "PRISMA_ENGINE_NOT_FOUND";
+    } else if (/unable to require|cannot load library|shared library/i.test(message)) {
+      safeCode = "PRISMA_ENGINE_LOAD_FAILED";
+    } else if (/openssl|libssl/i.test(message)) {
+      safeCode = "PRISMA_OPENSSL_ERROR";
+    } else if (/certificate|TLS connection|SSL error/i.test(message)) {
+      safeCode = "TLS_VERIFICATION_FAILED";
+    } else if (/authentication failed|password authentication/i.test(message)) {
+      safeCode = "DATABASE_AUTHENTICATION_FAILED";
+    } else if (/can't reach database|connection refused/i.test(message)) {
+      safeCode = "DATABASE_UNREACHABLE";
+    } else if (/timeout|timed out/i.test(message)) {
+      safeCode = "DATABASE_TIMEOUT";
+    } else if (/environment variable not found.*DIRECT_URL/i.test(message)) {
+      safeCode = "DIRECT_URL_MISSING";
+    } else if (/environment variable not found.*DATABASE_URL/i.test(message)) {
+      safeCode = "DATABASE_URL_MISSING";
+    } else if (details?.name === "PrismaClientInitializationError") {
+      safeCode = "PRISMA_INITIALIZATION_ERROR";
+    } else if (details?.name === "PrismaClientUnknownRequestError") {
+      safeCode = "PRISMA_UNKNOWN_REQUEST_ERROR";
+    }
 
-  throw new Error("STAGING_RUNTIME_UNAVAILABLE");
-}
+    console.error("[WellBeing] Hosted bootstrap failed", {
+      stage,
+      code: safeCode,
+    });
+
+    await client.$disconnect().catch(() => undefined);
+
+    throw new Error("STAGING_RUNTIME_UNAVAILABLE");
+  }
+
 }
