@@ -1,3 +1,5 @@
+> **Update 6 Desember 2026 ? Phase 8A.1:** bagian historis di bawah bukan status aktivasi terkini. Restricted metadata mengonfirmasi manage/read/latest gateway installed dengan body hash sesuai Stage 10D/10F. Tidak perlu replay. Website kini memisahkan grant gate dari status/revoke dan tetap memasang panel saat suspension. Approval notice wajib untuk grant; key/policy contents belum diverifikasi operator. FastAPI actual consumer dan keputusan fallback latest belum terkonfirmasi. Lihat [hasil terkini](PHASE8A-CHATBOT-INTEGRATION.md) dan [runbook](CHATBOT-ACTIVATION-RUNBOOK.md). Tidak ada release activation pada fase ini.
+
 # Stage 10A — application wiring candidate (disabled)
 
 Stage 7–9 local tests passed on the developer machine. This package is additive. It introduces a server-only consent adapter, a same-origin participant website route, and a connected UI candidate. The website route is **not** a REST handoff to the mobile team; mobile continues using a restricted database gateway. The route is disabled by default and does not use the fixture functions. No production gateway or secrets are installed. No existing results page is modified.

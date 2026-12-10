@@ -1,3 +1,4 @@
+import { snapshot } from "../scripts/chatbot-provision-core.mjs";
 import { PGlite } from "@electric-sql/pglite";
 import { pgcrypto } from "@electric-sql/pglite/contrib/pgcrypto";
 import { createHmac, randomBytes } from "node:crypto";
@@ -60,7 +61,8 @@ beforeAll(async()=>{
   await assertFixtureIdentity();
   await db.exec(`CREATE ROLE anon; CREATE ROLE authenticated; CREATE ROLE service_role; CREATE ROLE website_runtime; CREATE ROLE chatbot_app LOGIN;
     CREATE SCHEMA extensions; CREATE EXTENSION pgcrypto WITH SCHEMA extensions;
-    CREATE TABLE public.users(id uuid PRIMARY KEY,role text NOT NULL,is_active boolean NOT NULL);
+    CREATE TYPE public."Role" AS ENUM ('PARTICIPANT', 'PSYCHOLOGIST', 'SUPERADMIN');
+    CREATE TABLE public.users(id uuid PRIMARY KEY,role public."Role" NOT NULL,is_active boolean NOT NULL);
     CREATE TABLE public.assessment_sessions(id uuid PRIMARY KEY,participant_id uuid NOT NULL REFERENCES public.users(id),status text NOT NULL,completed_at timestamp(3),UNIQUE(id,participant_id));
     CREATE TABLE public.reports(id uuid PRIMARY KEY,assessment_session_id uuid NOT NULL UNIQUE REFERENCES public.assessment_sessions(id),status text NOT NULL,UNIQUE(id,assessment_session_id));
     CREATE TABLE public.assessment_scores(assessment_session_id uuid PRIMARY KEY REFERENCES public.assessment_sessions(id),depression_score int NOT NULL,depression_category text NOT NULL,anxiety_score int NOT NULL,anxiety_category text NOT NULL,stress_score int NOT NULL,stress_category text NOT NULL,wemwbs_score int NOT NULL);
@@ -162,4 +164,14 @@ describe.sequential("Stage 10C candidate runtime — isolated synthetic only",()
     await expect(manage("REVOKE",4,{expected:active.grantId!})).rejects.toMatchObject({code:"22023",message:"CHATBOT_CONSENT_STALE"});
     expect((await request(4)).report.reportId).toBe(report(4));
   });
+});
+
+it("provision runner metadata query matches restricted fixture policies and rollback preserves configuration",async()=>{
+ await db.exec(`CREATE TABLE public.assessment_answers(id uuid); ALTER TABLE public.assessment_answers ENABLE ROW LEVEL SECURITY; CREATE TABLE public.academic_periods(name text,status text,start_date date,end_date date,assessment_limit int); INSERT INTO public.academic_periods VALUES('Semester Ganjil 2026/2027','ACTIVE','2026-09-01','2027-01-31',3)`);
+ const query=async(strings:TemplateStringsArray,...values:unknown[])=>{let sql=strings[0];for(let i=0;i<values.length;i++)sql+=`$${i+1}`+strings[i+1];return (await db.query(sql,values)).rows;};
+ const current=await snapshot(query);
+ expect(current.badPolicies).toBe(false);expect(current.badExecute).toBe(false);expect(current.badTables).toBe(false);expect(current.badAuthority).toBe(false);expect(current.unsafePaths).toBe(false);expect(current.periodOk).toBe(true);
+ await expect(db.transaction(async tx=>{await tx.exec("UPDATE wb_chatbot.release_policy SET enabled=false");throw Error("synthetic rollback");})).rejects.toThrow('synthetic rollback');
+ const after=await snapshot(query);expect(after.keyCount).toBe(current.keyCount);expect(after.policyCount).toBe(current.policyCount);
+ const {rows}=await db.query<{enabled:boolean}>("SELECT enabled FROM wb_chatbot.release_policy");expect(rows[0].enabled).toBe(true);
 });

@@ -10,7 +10,7 @@ import { sessionIdSchema } from "@/lib/validations/assessment";
 import { ResultsView } from "@/components/participant/results";
 import { DataError } from "@/components/participant/ui";
 import { ChatbotConsentConnected } from "@/components/participant/chatbot-consent-connected";
-import { chatbotSharingEnabled } from "@/lib/integrations/chatbot/consent-runtime";
+import { chatbotSharingEnabled, chatbotApprovedNotice } from "@/lib/integrations/chatbot/consent-runtime";
 
 async function ResultsPageContent({
   params,
@@ -61,14 +61,14 @@ async function ResultsPageContent({
         history={history}
       />
 
-      {chatbotSharingEnabled() && (
-        <div className="mt-6">
+      <div className="mt-6">
           <ChatbotConsentConnected
             sessionId={session.id}
             reportId={session.report.id}
+            sharingEnabled={chatbotSharingEnabled()}
+            notice={chatbotApprovedNotice()}
           />
-        </div>
-      )}
+      </div>
     </>
   );
 }

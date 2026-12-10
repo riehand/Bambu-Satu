@@ -1,5 +1,6 @@
 // This Vite-only harness is outside src/app and is never served by Next.js.
 // No authentication bypass, Supabase connection or production fixture route.
+import { ChatbotConsentConnected } from "@/components/participant/chatbot-consent-connected";
 import { createRoot } from "react-dom/client";
 import { ParticipantShell } from "@/components/participant/shell";
 import { DashboardView } from "@/components/participant/dashboard";
@@ -32,7 +33,8 @@ const answers=state==="wemwbs"?set.questions.slice(0,21).map(q=>({questionId:q.i
 const persisted=JSON.parse(sessionStorage.getItem("synthetic-answers")??"null") as typeof answers|null;
 const unavailable=state==="unavailable"?"Belum ada periode akademik aktif. Asesmen belum tersedia.":null;
 let content;
-if(view==="loading") content=<Loading/>;
+if(view==="chatbot-consent") content=<ChatbotConsentConnected sessionId={fixtureId(300)} reportId={fixtureId(800)} sharingEnabled={state==="approved-synthetic"} notice={state==="approved-synthetic"?{policyVersion:"chatbot-assessment-sharing-v1",approvalReference:"LOCAL SYNTHETIC FIXTURE ONLY",recipient:"Synthetic test recipient",processingScope:"Synthetic test only",durationSeconds:7776000,retention:"Synthetic notice, not approval",withdrawal:"Per assessment"}:null}/>;
+else if(view==="loading") content=<Loading/>;
 else if(view==="admin") content=<AdminConsole today="2030-01-31" from="2030-01-01"/>;
 else if(view==="consultations") content=<ConsultationDashboard role={query.get("role")==="psychologist"?"PSYCHOLOGIST":"PARTICIPANT"}/>;
 else if(view==="report-download") content=<ReportDownloadFixture initiallyGenerated={state === "generated"}/>;

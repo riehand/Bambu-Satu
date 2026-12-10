@@ -1,0 +1,202 @@
+[
+  {
+    "schemaname": "public",
+    "tablename": "assessment_scores",
+    "policyname": "wb_chatbot_reader_score_read",
+    "permissive": "PERMISSIVE",
+    "roles": "{wb_chatbot_reader}",
+    "cmd": "SELECT",
+    "qual": "(EXISTS ( SELECT 1\n   FROM assessment_sessions s\n  WHERE (s.id = assessment_scores.assessment_session_id)))",
+    "with_check": null
+  },
+  {
+    "schemaname": "public",
+    "tablename": "assessment_scores",
+    "policyname": "wb_chatbot_writer_score",
+    "permissive": "PERMISSIVE",
+    "roles": "{wb_chatbot_writer}",
+    "cmd": "SELECT",
+    "qual": "(EXISTS ( SELECT 1\n   FROM assessment_sessions s\n  WHERE (s.id = assessment_scores.assessment_session_id)))",
+    "with_check": null
+  },
+  {
+    "schemaname": "public",
+    "tablename": "assessment_sessions",
+    "policyname": "wb_chatbot_reader_session_read",
+    "permissive": "PERMISSIVE",
+    "roles": "{wb_chatbot_reader}",
+    "cmd": "SELECT",
+    "qual": "(participant_id = (NULLIF(current_setting('wellbeing.chatbot_subject'::text, true), ''::text))::uuid)",
+    "with_check": null
+  },
+  {
+    "schemaname": "public",
+    "tablename": "assessment_sessions",
+    "policyname": "wb_chatbot_writer_session",
+    "permissive": "PERMISSIVE",
+    "roles": "{wb_chatbot_writer}",
+    "cmd": "SELECT",
+    "qual": "(participant_id = wb_guard.subject())",
+    "with_check": null
+  },
+  {
+    "schemaname": "public",
+    "tablename": "reports",
+    "policyname": "wb_chatbot_reader_report_read",
+    "permissive": "PERMISSIVE",
+    "roles": "{wb_chatbot_reader}",
+    "cmd": "SELECT",
+    "qual": "(EXISTS ( SELECT 1\n   FROM assessment_sessions s\n  WHERE (s.id = reports.assessment_session_id)))",
+    "with_check": null
+  },
+  {
+    "schemaname": "public",
+    "tablename": "reports",
+    "policyname": "wb_chatbot_writer_report",
+    "permissive": "PERMISSIVE",
+    "roles": "{wb_chatbot_writer}",
+    "cmd": "SELECT",
+    "qual": "(EXISTS ( SELECT 1\n   FROM assessment_sessions s\n  WHERE (s.id = reports.assessment_session_id)))",
+    "with_check": null
+  },
+  {
+    "schemaname": "public",
+    "tablename": "users",
+    "policyname": "wb_chatbot_reader_user_lock",
+    "permissive": "PERMISSIVE",
+    "roles": "{wb_chatbot_reader}",
+    "cmd": "UPDATE",
+    "qual": "((id = (NULLIF(current_setting('wellbeing.chatbot_subject'::text, true), ''::text))::uuid) AND is_active AND (role = 'PARTICIPANT'::\"Role\"))",
+    "with_check": "false"
+  },
+  {
+    "schemaname": "public",
+    "tablename": "users",
+    "policyname": "wb_chatbot_reader_user_read",
+    "permissive": "PERMISSIVE",
+    "roles": "{wb_chatbot_reader}",
+    "cmd": "SELECT",
+    "qual": "((id = (NULLIF(current_setting('wellbeing.chatbot_subject'::text, true), ''::text))::uuid) AND is_active AND (role = 'PARTICIPANT'::\"Role\"))",
+    "with_check": null
+  },
+  {
+    "schemaname": "public",
+    "tablename": "users",
+    "policyname": "wb_chatbot_writer_user",
+    "permissive": "PERMISSIVE",
+    "roles": "{wb_chatbot_writer}",
+    "cmd": "SELECT",
+    "qual": "(id = wb_guard.subject())",
+    "with_check": null
+  },
+  {
+    "schemaname": "public",
+    "tablename": "users",
+    "policyname": "wb_chatbot_writer_user_lock",
+    "permissive": "PERMISSIVE",
+    "roles": "{wb_chatbot_writer}",
+    "cmd": "UPDATE",
+    "qual": "((id = wb_guard.subject()) AND is_active)",
+    "with_check": "false"
+  },
+  {
+    "schemaname": "wb_chatbot",
+    "tablename": "audit_events",
+    "policyname": "wb_chatbot_reader_audit_insert",
+    "permissive": "PERMISSIVE",
+    "roles": "{wb_chatbot_reader}",
+    "cmd": "INSERT",
+    "qual": null,
+    "with_check": "((action = 'ACCESSED'::text) AND (actor_user_id = (NULLIF(current_setting('wellbeing.chatbot_subject'::text, true), ''::text))::uuid) AND (EXISTS ( SELECT 1\n   FROM wb_chatbot.sharing_grants g\n  WHERE ((g.id = audit_events.consent_id) AND (g.participant_id = audit_events.actor_user_id)))))"
+  },
+  {
+    "schemaname": "wb_chatbot",
+    "tablename": "audit_events",
+    "policyname": "wb_chatbot_writer_audit",
+    "permissive": "PERMISSIVE",
+    "roles": "{wb_chatbot_writer}",
+    "cmd": "INSERT",
+    "qual": null,
+    "with_check": "((EXISTS ( SELECT 1\n   FROM wb_chatbot.sharing_grants g\n  WHERE ((g.id = audit_events.consent_id) AND (g.participant_id = wb_guard.subject())))) AND (((action = ANY (ARRAY['GRANTED'::text, 'REVOKED'::text])) AND (actor_user_id = wb_guard.subject())) OR ((action = 'EXPIRED'::text) AND (actor_user_id IS NULL))))"
+  },
+  {
+    "schemaname": "wb_chatbot",
+    "tablename": "release_policy",
+    "policyname": "wb_chatbot_reader_release",
+    "permissive": "PERMISSIVE",
+    "roles": "{wb_chatbot_reader}",
+    "cmd": "SELECT",
+    "qual": "true",
+    "with_check": null
+  },
+  {
+    "schemaname": "wb_chatbot",
+    "tablename": "release_policy",
+    "policyname": "wb_chatbot_writer_release",
+    "permissive": "PERMISSIVE",
+    "roles": "{wb_chatbot_writer}",
+    "cmd": "SELECT",
+    "qual": "true",
+    "with_check": null
+  },
+  {
+    "schemaname": "wb_chatbot",
+    "tablename": "sharing_grants",
+    "policyname": "wb_chatbot_reader_grant_lock",
+    "permissive": "PERMISSIVE",
+    "roles": "{wb_chatbot_reader}",
+    "cmd": "UPDATE",
+    "qual": "(participant_id = (NULLIF(current_setting('wellbeing.chatbot_subject'::text, true), ''::text))::uuid)",
+    "with_check": "false"
+  },
+  {
+    "schemaname": "wb_chatbot",
+    "tablename": "sharing_grants",
+    "policyname": "wb_chatbot_reader_grant_read",
+    "permissive": "PERMISSIVE",
+    "roles": "{wb_chatbot_reader}",
+    "cmd": "SELECT",
+    "qual": "(participant_id = (NULLIF(current_setting('wellbeing.chatbot_subject'::text, true), ''::text))::uuid)",
+    "with_check": null
+  },
+  {
+    "schemaname": "wb_chatbot",
+    "tablename": "sharing_grants",
+    "policyname": "wb_chatbot_writer_grant_insert",
+    "permissive": "PERMISSIVE",
+    "roles": "{wb_chatbot_writer}",
+    "cmd": "INSERT",
+    "qual": null,
+    "with_check": "(participant_id = wb_guard.subject())"
+  },
+  {
+    "schemaname": "wb_chatbot",
+    "tablename": "sharing_grants",
+    "policyname": "wb_chatbot_writer_grant_read",
+    "permissive": "PERMISSIVE",
+    "roles": "{wb_chatbot_writer}",
+    "cmd": "SELECT",
+    "qual": "(participant_id = wb_guard.subject())",
+    "with_check": null
+  },
+  {
+    "schemaname": "wb_chatbot",
+    "tablename": "sharing_grants",
+    "policyname": "wb_chatbot_writer_grant_update",
+    "permissive": "PERMISSIVE",
+    "roles": "{wb_chatbot_writer}",
+    "cmd": "UPDATE",
+    "qual": "(participant_id = wb_guard.subject())",
+    "with_check": "(participant_id = wb_guard.subject())"
+  },
+  {
+    "schemaname": "wb_chatbot",
+    "tablename": "signer_key",
+    "policyname": "wb_chatbot_reader_key_read",
+    "permissive": "PERMISSIVE",
+    "roles": "{wb_chatbot_reader}",
+    "cmd": "SELECT",
+    "qual": "true",
+    "with_check": null
+  }
+]
