@@ -41,6 +41,14 @@ if (process.env.VERCEL === "1") {
   }
 
   databaseUrl.searchParams.set("sslcert", certificatePath);
+
+  // Vercel serverless: reuse database connections
+  // through Supabase transaction pooling.
+  if (databaseUrl.hostname.endsWith(".pooler.supabase.com")) {
+    databaseUrl.port = "6543";
+    databaseUrl.searchParams.set("pgbouncer", "true");
+    databaseUrl.searchParams.set("connection_limit", "1");
+  }
 }
 
 const client = new PrismaClient({
