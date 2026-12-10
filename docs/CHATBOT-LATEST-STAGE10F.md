@@ -1,3 +1,9 @@
+> **SUPERSEDED - 10 December 2026:**
+> Historical procedure. Do not execute its provisioning
+> or activation commands against the current hosted database.
+> Current specification:
+> [CHATBOT-INTEGRATION-CURRENT.md](CHATBOT-INTEGRATION-CURRENT.md).
+
 > **Phase 8A.2 owner decision:** explicit selection only using `read_assessment_v1`; never call latest as fallback. Keep this installed gateway unchanged, but exclude it from the intended consumer. See [explicit handover](CHATBOT-FASTAPI-EXPLICIT-HANDOVER.md).
 
 > **Update 6 Desember 2026 ? Phase 8A.1:** bagian historis di bawah bukan status aktivasi terkini. Restricted metadata mengonfirmasi manage/read/latest gateway installed dengan body hash sesuai Stage 10D/10F. Tidak perlu replay. Website kini memisahkan grant gate dari status/revoke dan tetap memasang panel saat suspension. Approval notice wajib untuk grant; key/policy contents belum diverifikasi operator. FastAPI actual consumer dan keputusan fallback latest belum terkonfirmasi. Lihat [hasil terkini](PHASE8A-CHATBOT-INTEGRATION.md) dan [runbook](CHATBOT-ACTIVATION-RUNBOOK.md). Tidak ada release activation pada fase ini.

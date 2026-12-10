@@ -1,3 +1,9 @@
+> **SUPERSEDED - 10 December 2026:**
+> Historical procedure. Do not execute its provisioning
+> or activation commands against the current hosted database.
+> Current specification:
+> [CHATBOT-INTEGRATION-CURRENT.md](CHATBOT-INTEGRATION-CURRENT.md).
+
 # Controlled activation - separate owner approval required
 
 Preparation only. Neither runner nor Phase 8A.2 executes this procedure. Do not enable policy/flags merely because dormant provisioning succeeded.

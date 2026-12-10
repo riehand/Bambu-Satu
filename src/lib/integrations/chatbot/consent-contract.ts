@@ -19,7 +19,7 @@ export const chatbotNoticeSchema = z.strictObject({
   approvalReference: z.string().trim().min(1).max(500),
   recipient: z.string().trim().min(1).max(1000),
   processingScope: z.string().trim().min(1).max(2000),
-  durationSeconds: z.literal(7776000),
+  durationSeconds: z.literal(2592000),
   retention: z.string().trim().min(1).max(2000),
   withdrawal: z.string().trim().min(1).max(2000),
 });

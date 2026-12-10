@@ -3,7 +3,7 @@
   "approvalReference": "",
   "recipient": "",
   "processingScope": "",
-  "durationSeconds": 7776000,
+  "durationSeconds": 2592000,
   "retention": "",
   "withdrawal": ""
 }

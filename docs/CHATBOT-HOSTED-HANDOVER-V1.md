@@ -1,3 +1,9 @@
+> **SUPERSEDED - 10 December 2026:**
+> Historical procedure. Do not execute its provisioning
+> or activation commands against the current hosted database.
+> Current specification:
+> [CHATBOT-INTEGRATION-CURRENT.md](CHATBOT-INTEGRATION-CURRENT.md).
+
 > **Phase 8A.2 superseding decision:** consumer uses explicit `read_assessment_v1` only, duration 7776000 seconds, no latest/older automatic fallback. Owner confirms dormant preflight and publication metadata; original approval documents and provider settings remain separate evidence. See [current explicit FastAPI instructions](CHATBOT-FASTAPI-EXPLICIT-HANDOVER.md). Opaque selected session/report references may cross the mobile UI solely as selection hints; raw V1 scores and signer/DB credentials must not.
 
 > **Update 6 Desember 2026 ? Phase 8A.1:** bagian historis di bawah bukan status aktivasi terkini. Restricted metadata mengonfirmasi manage/read/latest gateway installed dengan body hash sesuai Stage 10D/10F. Tidak perlu replay. Website kini memisahkan grant gate dari status/revoke dan tetap memasang panel saat suspension. Approval notice wajib untuk grant; key/policy contents belum diverifikasi operator. FastAPI actual consumer dan keputusan fallback latest belum terkonfirmasi. Lihat [hasil terkini](PHASE8A-CHATBOT-INTEGRATION.md) dan [runbook](CHATBOT-ACTIVATION-RUNBOOK.md). Tidak ada release activation pada fase ini.

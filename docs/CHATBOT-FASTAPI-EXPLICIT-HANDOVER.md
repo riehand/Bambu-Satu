@@ -1,3 +1,9 @@
+> **SUPERSEDED - 10 December 2026:**
+> Historical procedure. Do not execute its provisioning
+> or activation commands against the current hosted database.
+> Current specification:
+> [CHATBOT-INTEGRATION-CURRENT.md](CHATBOT-INTEGRATION-CURRENT.md).
+
 # FastAPI handover - explicit selection, dormant by default
 
 Owner decision, 6 December 2026: explicit choice only, 90 days (7776000 seconds), per-assessment consent, no permanent backend score copies. Use `wb_chatbot.read_assessment_v1(text,text)` only. Preserve installed latest gateway but never call it for fallback or discovery.
