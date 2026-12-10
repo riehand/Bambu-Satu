@@ -18,7 +18,7 @@ it("missing gateway and transaction commit failure never return success", async 
 
 it("approved website configuration still delegates authoritative release denial to database", async () => {
  vi.stubEnv("WELLBEING_CHATBOT_SHARING_ENABLED", "true");
- vi.stubEnv("WELLBEING_CHATBOT_APPROVED_NOTICE_JSON", JSON.stringify({policyVersion:"chatbot-assessment-sharing-v1",approvalReference:"LOCAL TEST ONLY",recipient:"Synthetic recipient",processingScope:"Synthetic test scope",durationSeconds:7776000,retention:"Synthetic test notice",withdrawal:"Synthetic test withdrawal"}));
+ vi.stubEnv("WELLBEING_CHATBOT_APPROVED_NOTICE_JSON", JSON.stringify({policyVersion:"chatbot-assessment-sharing-v1",approvalReference:"LOCAL TEST ONLY",recipient:"Synthetic recipient",processingScope:"Synthetic test scope",durationSeconds:2592000,retention:"Synthetic test notice",withdrawal:"Synthetic test withdrawal"}));
  expect(chatbotSharingEnabled()).toBe(true);
  mocks.query.mockRejectedValueOnce(new Error("CHATBOT_CONSENT_DISABLED"));
  await expect(manageChatbotConsent(id,{...target,operation:"GRANT",affirmative:true,policyVersion:"chatbot-assessment-sharing-v1"})).rejects.toThrow("CHATBOT_CONSENT_DISABLED");
