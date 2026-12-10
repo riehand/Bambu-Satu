@@ -1,10 +1,10 @@
 import "server-only";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { Prisma, PrismaClient } from "@prisma/client";
-type Auth = { getUser(): Promise<{data:{user:null|{id:string;email_confirmed_at?:string|null}};error:unknown}> };
-type RequestContext={id:string;verifiedAt:number};
+type Auth = { getSession?(): Promise<{data:{session:null|{access_token:string}};error:unknown}>; getUser(jwt?:string): Promise<{data:{user:null|{id:string;email_confirmed_at?:string|null}};error:unknown}> };
+type RequestContext={id:string;verifiedAt:number;accessToken?:string};
 type TransactionContext={tx:Prisma.TransactionClient;id:string;role:string};
-type LocalRuntime={client:PrismaClient;sign:(payload:string)=>Promise<string>};
+type LocalRuntime={client:PrismaClient;sign:(payload:string,accessToken?:string)=>Promise<string>;audience?:string;hosted?:boolean};
 // Next instrumentation, route bundles and RSC bundles must share the same ALS
 // and installed client, including across development module reloads.
 const globalDal=globalThis as typeof globalThis & {wellbeingLocalDal?: {
@@ -32,12 +32,30 @@ export async function installLocalRuntime(urlText:string,marker:string,sign:(pay
   state.local={client,sign};
  }catch{await client.$disconnect();throw new DalError("RUNTIME_UNAVAILABLE");}
 }
+// Only a validated staging bootstrap can install this runtime; no owner fallback.
+export async function installHostedRuntime(client:PrismaClient, audience:string, sign:LocalRuntime["sign"]){
+ if(state.local || !["staging","hosted"].includes(process.env.WELLBEING_RUNTIME??"") || (process.env.WELLBEING_RUNTIME==="staging" && process.env.VERCEL_ENV==="production") || process.env.WELLBEING_LOCAL_RUNTIME_FILE || !/^wellbeing-(staging|hosted)-[a-z0-9]{20}-v1$/.test(audience)) throw new DalError("STAGING_RUNTIME_REQUIRED");
+ state.local={client,sign,audience,hosted:true};
+}
+const executionAllowed=()=>state.local?.hosted ? ["staging","hosted"].includes(process.env.WELLBEING_RUNTIME??"") && !(process.env.WELLBEING_RUNTIME==="staging" && process.env.VERCEL_ENV==="production") : localExecutionAllowed();
 export async function disconnectLocalRuntime(){await state.local?.client.$disconnect();}
 export async function withVerifiedDatabaseRequest<T>(auth:Auth,work:()=>Promise<T>){
- if(!state.local||!localExecutionAllowed()||requests.getStore())throw new DalError("REQUEST_BOUNDARY_REQUIRED");
- const {data,error}=await auth.getUser();
+ if(!state.local||!executionAllowed()||requests.getStore())throw new DalError("REQUEST_BOUNDARY_REQUIRED");
+ let accessToken:string|undefined;
+ if(state.local.hosted){
+  const session=await auth.getSession?.();
+  if(session?.error||!session?.data.session?.access_token)throw new DalError("AUTH_REQUIRED");
+  accessToken=session.data.session.access_token;
+ }
+ const {data,error}=await auth.getUser(accessToken);
  if(error||!data.user?.email_confirmed_at)throw new DalError("AUTH_REQUIRED");
- return requests.run({id:data.user.id,verifiedAt:Date.now()},work);
+ return requests.run({id:data.user.id,verifiedAt:Date.now(),accessToken},work);
+}
+// Reuse only the identity already verified by this request's Auth boundary.
+export function verifiedDatabaseSubject(): string {
+ const request = requests.getStore();
+ if (!state.local || !executionAllowed() || !request || Date.now()-request.verifiedAt>60000) throw new DalError("VERIFIED_REQUEST_REQUIRED");
+ return request.id;
 }
 export function assertDatabaseActor(id:string,role?:string){
  const request=requests.getStore(),tx=transactions.getStore();
@@ -45,13 +63,13 @@ export function assertDatabaseActor(id:string,role?:string){
 }
 export async function databaseTransaction<T>(work:(tx:Prisma.TransactionClient)=>Promise<T>):Promise<T>{
  const request=requests.getStore(),nested=transactions.getStore();
- if(!state.local||!localExecutionAllowed()||!request||Date.now()-request.verifiedAt>60000)throw new DalError("VERIFIED_REQUEST_REQUIRED");
+ if(!state.local||!executionAllowed()||!request||Date.now()-request.verifiedAt>60000)throw new DalError("VERIFIED_REQUEST_REQUIRED");
  if(nested){if(nested.id!==request.id)throw new DalError("CONTEXT_MISMATCH");return work(nested.tx);}
  const runtime=state.local;
  try { return await runtime.client.$transaction(async tx=>{
   const [binding]=await tx.$queryRaw<Array<{pid:number;tx:string;epoch:bigint}>>`SELECT pg_backend_pid() AS pid,pg_current_xact_id()::text AS tx,floor(extract(epoch FROM clock_timestamp()))::bigint AS epoch`;
-  const payload=JSON.stringify({aud:"wellbeing-local-runtime-v1",sub:request.id,pid:String(binding.pid),tx:binding.tx,iat:Number(binding.epoch),exp:Number(binding.epoch)+30,purpose:"interactive"});
-  let mac:string;try{mac=await runtime.sign(payload);}catch{throw new DalError("SIGNER_UNAVAILABLE");}
+  const payload=JSON.stringify({aud:runtime.audience??"wellbeing-local-runtime-v1",sub:request.id,pid:String(binding.pid),tx:binding.tx,iat:Number(binding.epoch),exp:Number(binding.epoch)+30,purpose:"interactive"});
+  let mac:string;try{mac=await runtime.sign(payload,request.accessToken);}catch{throw new DalError("SIGNER_UNAVAILABLE");}
   await tx.$queryRaw`SELECT set_config('wellbeing.claim',${payload},true),set_config('wellbeing.mac',${mac},true)`;
   const [identity]=await tx.$queryRaw<Array<{id:string;role:string}>>`SELECT wb_guard.subject() AS id,wb_guard.actor_role() AS role`;
   if(identity.id!==request.id||!identity.role)throw new DalError("ACTIVE_PROFILE_REQUIRED");
@@ -59,7 +77,11 @@ export async function databaseTransaction<T>(work:(tx:Prisma.TransactionClient)=
  },{isolationLevel:Prisma.TransactionIsolationLevel.ReadCommitted,maxWait:5000,timeout:15000});
  } catch(error) {
   if(error instanceof Error && error.name.startsWith("PrismaClient")){
-   const known=["STALE_REVISION","REPORT_NOT_GENERATED","SLOT_NOT_AVAILABLE","SLOT_START_PASSED","CHECK_INS_REQUIRED","CONSULTATION_ALREADY_STARTED","CONSULTATION_WINDOW_ENDED","CONSULTATION_NOT_OPEN","CONSULTATION_TERMINAL","CONSULTATION_INCONSISTENT","CONSULTATION_POLICY_PENDING","CHAT_CLOSED","IDEMPOTENCY_CONFLICT","INVALID_CURSOR"];
+   // Development diagnostics contain codes only, never SQL, bindings or identity.
+   if(process.env.NODE_ENV==="development") console.warn("[WellBeing DAL] Transaction failed", {
+    code:error instanceof Prisma.PrismaClientKnownRequestError?error.code:"PRISMA_ERROR",
+   });
+   const known=["PERIOD_NOT_FOUND","USER_NOT_FOUND","PERIOD_DUPLICATE","PERIOD_OUTSIDE_DATES","PERIOD_IMMUTABLE","PERIOD_HAS_IN_PROGRESS","ACCOUNT_HAS_ACTIVE_WORK","ADMIN_STATE_CONFLICT","QUOTA_MUST_INCREASE","ADMIN_REASON_REQUIRED","APPOINTMENT_STATE_CONFLICT","CANCELLATION_DEADLINE_PASSED","CANCELLATION_REASON_REQUIRED","APPOINTMENT_SLOT_INCONSISTENT","INVALID_APPOINTMENT_ACTION","STALE_REVISION","REPORT_NOT_GENERATED","REPORT_NOT_READY","SLOT_NOT_AVAILABLE","SLOT_START_PASSED","CHECK_INS_REQUIRED","CONSULTATION_ALREADY_STARTED","CONSULTATION_WINDOW_ENDED","CONSULTATION_NOT_OPEN","CONSULTATION_TERMINAL","CONSULTATION_INCONSISTENT","CONSULTATION_POLICY_PENDING","CHAT_CLOSED","IDEMPOTENCY_CONFLICT","INVALID_CURSOR"];
    const code=known.find(value=>error.message.includes(value));
    const sqlstate=error instanceof Prisma.PrismaClientKnownRequestError?error.meta?.code:undefined;
    throw new DalError(code??(sqlstate==="42501"?"FORBIDDEN":sqlstate==="23505"?"CONSENT_ALREADY_ACTIVE":"DATABASE_UNAVAILABLE"));

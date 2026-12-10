@@ -2,14 +2,19 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
 
 const mocks = vi.hoisted(() => ({
-  getUser: vi.fn(), signInWithPassword: vi.fn(), signUp: vi.fn(),
+  subject: vi.fn(), getUser: vi.fn(), signInWithPassword: vi.fn(), signUp: vi.fn(),
   signOut: vi.fn(), verifyOtp: vi.fn(), resend: vi.fn(), findUnique: vi.fn(),
 }));
 vi.mock("next/server", async importOriginal => ({ ...await importOriginal<typeof import("next/server")>(), connection: async () => {} }));
 vi.mock("@/lib/supabase/server", () => ({ createClient: async () => ({ auth: mocks }) }));
 vi.mock("@/lib/prisma", () => ({ prisma: { user: { findUnique: mocks.findUnique } } }));
+// These existing assertions exercise the isolated DAL profile adapter.
+vi.mock("@/lib/dal/context", async importOriginal => ({
+  ...await importOriginal<typeof import("@/lib/dal/context")>(), gatewayMode: () => true, hasDatabaseRequest: () => true, verifiedDatabaseSubject: mocks.subject,
+}));
 vi.mock("next/navigation", () => ({ unstable_rethrow: () => {}, redirect: (url: string) => { throw new Error(`REDIRECT:${url}`); } }));
 
+import { DalError } from "@/lib/dal/context";
 import { getCurrentProfile, requireApiRole, requirePageRole } from "@/lib/auth/session";
 import { POST as login } from "@/app/api/auth/login/route";
 import { POST as register } from "@/app/api/auth/register/route";
@@ -26,6 +31,7 @@ function request(path: string, body: unknown, requestOrigin = origin) {
 
 beforeEach(() => {
   vi.resetAllMocks();
+  mocks.subject.mockReturnValue(profile.id);
   process.env.SITE_URL = origin;
   mocks.getUser.mockResolvedValue({ data: { user: { id: profile.id, email_confirmed_at: "2026-10-23", user_metadata: { role: "SUPERADMIN" } } }, error: null });
   mocks.findUnique.mockResolvedValue(profile);
@@ -45,11 +51,13 @@ describe("verified identity and Prisma authorization", () => {
   });
   it("rejects forged/expired identity before querying Prisma", async () => {
     mocks.getUser.mockResolvedValue({ data: { user: null }, error: new Error("Invalid token") });
+    mocks.subject.mockImplementation(() => { throw new DalError("AUTH_REQUIRED"); });
     await expect(getCurrentProfile()).rejects.toThrow("unauthenticated");
     expect(mocks.findUnique).not.toHaveBeenCalled();
   });
   it("rejects an unconfirmed user", async () => {
     mocks.getUser.mockResolvedValue({ data: { user: { id: profile.id } }, error: null });
+    mocks.subject.mockImplementation(() => { throw new DalError("AUTH_REQUIRED"); });
     await expect(getCurrentProfile()).rejects.toThrow("unauthenticated");
     expect(mocks.findUnique).not.toHaveBeenCalled();
   });
@@ -122,14 +130,17 @@ describe("registration and confirmation", () => {
     expect(response.status).toBe(202);
     expect(mocks.signUp.mock.calls[0][0].options.data).toEqual({ full_name: input.fullName, user_type: userType, institutional_id: input.institutionalId, phone_number: input.phoneNumber });
     expect(await response.json()).toMatchObject({ success: true });
+    expect(mocks.findUnique).not.toHaveBeenCalled();
   });
   it("rejects password mismatch before any database operation", async () => {
     expect((await register(request("register", { ...input, confirmPassword: "wrong" }))).status).toBe(400);
     expect(mocks.findUnique).not.toHaveBeenCalled();
   });
-  it("rejects a duplicate institutional ID", async () => {
-    expect((await register(request("register", input))).status).toBe(409);
-    expect(mocks.signUp).not.toHaveBeenCalled();
+  it("rejects an authoritative duplicate institutional ID/profile trigger failure without exposing profiles", async () => {
+    mocks.signUp.mockResolvedValue({ data: {}, error: { status: 500, code: "unexpected_failure" } });
+    expect((await register(request("register", input))).status).toBe(503);
+    expect(mocks.signUp).toHaveBeenCalledOnce();
+    expect(mocks.findUnique).not.toHaveBeenCalled();
   });
   it("returns the same neutral result for obscured and explicit existing-email signup", async () => {
     mocks.findUnique.mockResolvedValue(null);

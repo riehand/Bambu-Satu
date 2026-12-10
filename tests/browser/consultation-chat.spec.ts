@@ -190,3 +190,36 @@ test("plain text is escaped, long content fits mobile, and composer is keyboard 
   await expect(page.locator(".chat-own")).toContainText("Pesan keyboard");
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 });
+
+
+test("recoverable disconnect preserves draft and incremental cursor without displaying stale messages", async ({ page }) => {
+ const state = await mock(page); state.items = [message(1)];
+ await open(page); await expect(input(page)).toBeEnabled();
+ await input(page).fill("Draf sintetis belum dikirim");
+ await page.evaluate(() => window.dispatchEvent(new Event("offline")));
+ await expect(input(page)).toHaveValue("Draf sintetis belum dikirim");
+ await expect(input(page)).toBeDisabled();
+ await expect(page.locator(".consultation-messages li")).toHaveCount(0);
+ await page.evaluate(() => window.dispatchEvent(new Event("online")));
+ await expect(input(page)).toBeEnabled();
+ await expect(input(page)).toHaveValue("Draf sintetis belum dikirim");
+ expect(state.reads.at(-1)).toContain("after=latest");
+ expect(state.commands).toHaveLength(0);
+});
+
+
+test("closing chat removes its offline listener and remount does not accumulate listeners",async({page})=>{
+ await page.addInitScript(()=>{
+  const add=window.addEventListener.bind(window),remove=window.removeEventListener.bind(window);
+  const listeners=new Set<EventListenerOrEventListenerObject>();
+  Object.defineProperty(window,'offlineListenerCount',{get:()=>listeners.size});
+  window.addEventListener=((type:string,listener:EventListenerOrEventListenerObject,options?:boolean|AddEventListenerOptions)=>{if(type==='offline')listeners.add(listener);add(type,listener,options);}) as typeof window.addEventListener;
+  window.removeEventListener=((type:string,listener:EventListenerOrEventListenerObject,options?:boolean|EventListenerOptions)=>{if(type==='offline')listeners.delete(listener);remove(type,listener,options);}) as typeof window.removeEventListener;
+ });
+ await mock(page);await open(page);
+ const count=()=>page.evaluate(()=>Reflect.get(window,'offlineListenerCount'));
+ expect(await count()).toBe(1);
+ await page.getByRole('button',{name:'Tutup chat',exact:true}).click();expect(await count()).toBe(0);
+ await page.getByRole('button',{name:'Buka chat konsultasi',exact:true}).click();expect(await count()).toBe(1);
+ await input(page).fill('Draf sintetis');await expect(page.getByText('13/2000 karakter.',{exact:false})).toBeVisible();
+});

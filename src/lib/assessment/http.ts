@@ -1,5 +1,5 @@
 import "server-only";
-import { gatewayMode, hasDatabaseRequest, DalError } from "@/lib/dal/context";
+import { gatewayMode, hasDatabaseRequest, databaseTransaction, DalError } from "@/lib/dal/context";
 import { withApplicationDatabase } from "@/lib/auth/session";
 import { NextResponse } from "next/server";
 import { ZodError } from "zod";
@@ -9,15 +9,23 @@ import { AssessmentError } from "./errors";
 
 export function publicAssessmentError(error: unknown) {
   if (error instanceof AssessmentError) return error;
+  if (error instanceof DalError && error.code === "RESTRICTED_RUNTIME_REQUIRED") return new AssessmentError("ASSESSMENT_RUNTIME_UNAVAILABLE", "Layanan asesmen belum dikonfigurasi untuk lingkungan ini. Hubungi pengelola.", 503);
   if(error instanceof DalError && ["STALE_REVISION","FORBIDDEN"].includes(error.code))return new AssessmentError(error.code,"Permintaan asesmen tidak diizinkan.",error.code==="FORBIDDEN"?403:409);
   return new AssessmentError("ASSESSMENT_UNAVAILABLE", "Layanan asesmen belum dapat dimuat. Silakan coba lagi nanti.", 503);
 }
-export async function assessmentApi(work: (participantId: string) => Promise<unknown>, request?: Request): Promise<NextResponse> {
+export async function assessmentApi(work: (participantId: string) => Promise<unknown>, request?: Request, singleTransaction = false): Promise<NextResponse> {
   try {
-    if (gatewayMode() && !hasDatabaseRequest()) return await withApplicationDatabase(()=>assessmentApi(work,request));
-    const profile = await requireApiRole("PARTICIPANT");
-    if (request && !isSameOrigin(request)) throw new AssessmentError("INVALID_ORIGIN", "Permintaan tidak diizinkan.", 403);
-    const data = await work(profile.id);
+    if (gatewayMode() && !hasDatabaseRequest()) return await withApplicationDatabase(()=>assessmentApi(work,request,singleTransaction));
+    const execute = async () => {
+      const profile = await requireApiRole("PARTICIPANT");
+      if (request && !isSameOrigin(request)) throw new AssessmentError("INVALID_ORIGIN", "Permintaan tidak diizinkan.", 403);
+      return work(profile.id);
+    };
+    // The answer route reuses one signed transaction for profile + write.
+    // Errors escape the transaction callback before being mapped to HTTP responses.
+    const data = gatewayMode() && singleTransaction
+      ? await databaseTransaction(() => execute())
+      : await execute();
     return NextResponse.json({ success: true, data }, { headers: privateHeaders });
   } catch (error) {
     let safe: AssessmentError;

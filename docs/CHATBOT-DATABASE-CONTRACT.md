@@ -1,3 +1,5 @@
+> **Update 6 Desember 2026 ? Phase 8A.1:** bagian historis di bawah bukan status aktivasi terkini. Restricted metadata mengonfirmasi manage/read/latest gateway installed dengan body hash sesuai Stage 10D/10F. Tidak perlu replay. Website kini memisahkan grant gate dari status/revoke dan tetap memasang panel saat suspension. Approval notice wajib untuk grant; key/policy contents belum diverifikasi operator. FastAPI actual consumer dan keputusan fallback latest belum terkonfirmasi. Lihat [hasil terkini](PHASE8A-CHATBOT-INTEGRATION.md) dan [runbook](CHATBOT-ACTIVATION-RUNBOOK.md). Tidak ada release activation pada fase ini.
+
 # WellBeing Hub and Chatbot database contract
 
 Prepared 25 October 2026. **Proposed coordination contract; not signed by both teams.** Current implementation facts below are verified from this repository. No message has been sent, no Chatbot permissions granted, and no sharing endpoint implemented.

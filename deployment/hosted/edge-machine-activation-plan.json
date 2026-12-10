@@ -1,0 +1,36 @@
+{
+  "project": "bofoowyzlnfhwcstlmgp",
+  "preparedAt": "2026-11-28T08:18:15.813Z",
+  "provisioned": false,
+  "machine": {
+    "id": "a5a64568-1257-485e-af89-3f086b52c0c0",
+    "email": "dbangjago088+wbpdfworker@gmail.com",
+    "enabled": false,
+    "password": "GENERATE_IN_MEMORY_AT_APPROVED_PROVISIONING_STORE_ONLY_EDGE_SECRETS"
+  },
+  "hookBefore": {
+    "enabled": false,
+    "uri": null
+  },
+  "proposedPatch": {
+    "hook_custom_access_token_enabled": true,
+    "hook_custom_access_token_uri": "pg-functions://postgres/wb_machine/access_token_hook"
+  },
+  "recoveryPatch": {
+    "hook_custom_access_token_enabled": false,
+    "hook_custom_access_token_uri": null
+  },
+  "authConfigRead": "PASS_HTTP_200",
+  "authConfigWrite": "NOT_VERIFIED_NO_MUTATION_ATTEMPTED",
+  "preconditions": [
+    "Re-read hook immediately before activation; stop on drift",
+    "Explicit user confirmation before PATCH",
+    "Provision exactly one reserved machine UUID via official Auth Admin; do not modify existing users",
+    "Keep machine disabled until human login/refresh acceptance passes"
+  ],
+  "recovery": [
+    "Restore only original hook fields on human acceptance failure",
+    "Keep/restore machine disabled; revoke only machine sessions if issued",
+    "No migration rollback, data deletion, or changes to existing accounts"
+  ]
+}

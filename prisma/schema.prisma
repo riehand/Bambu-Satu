@@ -34,6 +34,7 @@ enum PsychologistAvailabilityStatus {
 }
 
 enum AppointmentStatus {
+  PENDING
   CONFIRMED
   IN_PROGRESS
   COMPLETED
@@ -147,6 +148,7 @@ model User {
   consultationMessages     ConsultationMessage[]
 
   @@map("users")
+  cancelledAppointments Appointment[] @relation("AppointmentCancelledBy")
 }
 
 model PsychologistProfile {
@@ -333,15 +335,20 @@ model Appointment {
   availabilityId      String            @map("availability_id") @db.Uuid
   rescheduledFromId   String?           @map("rescheduled_from_appointment_id") @db.Uuid
   participantNote     String?           @map("participant_note") @db.VarChar(500)
-  status              AppointmentStatus @default(CONFIRMED)
+  status              AppointmentStatus @default(PENDING)
   scheduledStartAt    DateTime          @map("scheduled_start_at") @db.Timestamptz(3)
   scheduledEndAt      DateTime          @map("scheduled_end_at") @db.Timestamptz(3)
   bookedAt            DateTime          @default(now()) @map("booked_at") @db.Timestamptz(3)
   completedAt         DateTime?         @map("completed_at") @db.Timestamptz(3)
+  cancellationReason String? @map("cancellation_reason") @db.VarChar(500)
+  cancelledBy String? @map("cancelled_by") @db.Uuid
+  resolutionAction String? @map("resolution_action")
+  approvedAt DateTime? @map("approved_at") @db.Timestamptz(3)
   cancelledAt         DateTime?         @map("cancelled_at") @db.Timestamptz(3)
   createdAt           DateTime          @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt           DateTime          @updatedAt @map("updated_at") @db.Timestamptz(3)
 
+  cancellationActor User? @relation("AppointmentCancelledBy", fields: [cancelledBy], references: [id], onDelete: Restrict, onUpdate: NoAction)
   participant         User                     @relation("AppointmentParticipant", fields: [participantId], references: [id], onDelete: Restrict, onUpdate: Cascade, map: "appointments_participant_fkey")
   psychologist        User                     @relation("AppointmentPsychologist", fields: [psychologistId], references: [id], onDelete: Restrict, onUpdate: Cascade, map: "appointments_psychologist_fkey")
   assessmentSession   AssessmentSession        @relation(fields: [assessmentSessionId, participantId], references: [id, participantId], onDelete: Restrict, onUpdate: Cascade, map: "appointments_assessment_owner_fkey")

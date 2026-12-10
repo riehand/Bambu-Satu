@@ -11,7 +11,7 @@ const labels: Record<string, string> = {
   CONFIRMED: "Dikonfirmasi", SCHEDULED: "Terjadwal", READY: "Siap dimulai", IN_PROGRESS: "Berlangsung",
   COMPLETED: "Selesai", CLOSED: "Ditutup", CANCELLED: "Dibatalkan", RESCHEDULED: "Dijadwalkan ulang",
   NO_SHOW: "Tidak hadir", PARTICIPANT_LATE: "Peserta terlambat", PSYCHOLOGIST_LATE: "Psikolog terlambat",
-  WINDOW_ENDED: "Waktu jadwal berakhir", INCONSISTENT: "Perlu pemeriksaan data",
+  PENDING: "Menunggu persetujuan", REJECTED: "Ditolak", WINDOW_ENDED: "Waktu jadwal berakhir", INCONSISTENT: "Perlu pemeriksaan data",
 };
 
 export function ConsultationDashboard({ role }: { role: ConsultationRole }) {
@@ -30,8 +30,12 @@ function Dashboard({ role }: { role: ConsultationRole }) {
   const busy = useRef(false);
   const sequence = useRef(0);
   const readController = useRef<AbortController | null>(null);
+  const reading = useRef(false);
+  const dataRef = useRef<ConsultationList | null>(null);
   const writeController = useRef<AbortController | null>(null);
   const load = useCallback(() => {
+    if (reading.current) return Promise.resolve();
+    reading.current = true;
     const version = ++sequence.current;
     readController.current?.abort();
     const controller = new AbortController();
@@ -39,26 +43,29 @@ function Dashboard({ role }: { role: ConsultationRole }) {
     return fetch("/api/consultations", { cache: "no-store", signal: controller.signal }).then(async response => {
       const result = await response.json();
       if (!response.ok || !result.success) throw new Error(result.error?.message || "Status konsultasi belum dapat dimuat.");
-      if (mounted.current && version === sequence.current && !controller.signal.aborted) { setData(result.data); setStale(false); setError(""); }
+      if (mounted.current && version === sequence.current && !controller.signal.aborted) { dataRef.current = result.data; setData(result.data); setStale(false); setError(""); }
     }).catch(cause => {
       if (mounted.current && version === sequence.current && !controller.signal.aborted) {
         setStale(true); setError(cause instanceof Error ? cause.message : "Status konsultasi belum dapat dimuat.");
       }
-    }).finally(() => { if (mounted.current && version === sequence.current && !controller.signal.aborted) setLoading(false); });
+    }).finally(() => { if (readController.current === controller) reading.current = false; if (mounted.current && version === sequence.current && !controller.signal.aborted) setLoading(false); });
   }, []);
 
   useEffect(() => {
     mounted.current = true;
     void load();
-    const timer = setInterval(() => { if (!busy.current) void load(); }, 30000);
-    return () => { mounted.current = false; clearInterval(timer); readController.current?.abort(); writeController.current?.abort(); };
+    const timer = setInterval(() => {
+      if (!busy.current && document.visibilityState === "visible" &&
+          dataRef.current?.items.some(item => !item.history)) void load();
+    }, 15000);
+    return () => { mounted.current = false; clearInterval(timer); readController.current?.abort(); reading.current = false; writeController.current?.abort(); };
   }, [load]);
 
   async function act(item: ConsultationDTO, action: ConsultationAction) {
     if (busy.current || stale || loading) return;
     if (action === "end" && !window.confirm("Akhiri konsultasi sekarang? Akses laporan melalui janji ini akan berakhir. Persetujuan mandiri tetap terpisah.")) return;
     busy.current = true;
-    ++sequence.current; readController.current?.abort();
+    ++sequence.current; readController.current?.abort(); reading.current = false;
     const controller = new AbortController(); writeController.current = controller;
     setPending(item.appointmentId); setMessage(""); setError("");
     try {
@@ -70,7 +77,7 @@ function Dashboard({ role }: { role: ConsultationRole }) {
       if (!mounted.current) return;
       // Only server-confirmed evidence is displayed; never optimistically invent a start/end.
       setData(current => current ? { ...current, items: current.items.map(row => row.appointmentId === item.appointmentId ? result.data : row) } : current);
-      setMessage(action === "end" ? "Konsultasi selesai." : action === "start" ? "Konsultasi telah dimulai." : "Check-in telah tercatat.");
+      setMessage(result.data.endedAt && action !== "end" ? "Sesi telah ditutup oleh server. Muat ulang status untuk melihat hasilnya." : action === "end" ? "Konsultasi selesai." : action === "start" ? "Konsultasi telah dimulai." : "Check-in telah tercatat.");
       await load();
     } catch (cause) {
       if (mounted.current && !controller.signal.aborted) { setStale(true); setError(cause instanceof Error ? cause.message : "Permintaan belum dapat diproses."); }
@@ -99,6 +106,10 @@ function Dashboard({ role }: { role: ConsultationRole }) {
         <p>{time(item.scheduledStartAt)} – {time(item.scheduledEndAt)} WIB</p>
         <p>Janji: {labels[item.appointmentStatus] ?? item.appointmentStatus} · Sesi: <strong>{labels[item.effectiveStatus] ?? item.effectiveStatus}</strong></p>
         {item.effectiveStatus === "WINDOW_ENDED" && <p>Waktu sesi telah berakhir. Status tersimpan: {labels[item.sessionStatus ?? ""] ?? "Tidak tersedia"}. Penutupan otomatis belum dijalankan.</p>}
+        {!item.endedAt && item.sessionStatus === "SCHEDULED" && <p role="status">{item.participantCheckedInAt ? "Menunggu psikolog check-in." : item.psychologistCheckedInAt ? "Menunggu peserta check-in." : "Kedua pihak belum check-in."}</p>}
+        {item.effectiveStatus === "READY" && <p role="status">Kedua pihak sudah check-in. Psikolog dapat memulai sesi saat jadwal dimulai.</p>}
+        {item.effectiveStatus === "PSYCHOLOGIST_LATE" && <p role="status">Psikolog belum check-in setelah batas keterlambatan. Status diperbarui oleh server.</p>}
+        {item.endedAt && <p>Sesi diakhiri oleh {item.endedBy === "PSYCHOLOGIST" ? "psikolog" : "sistem"}. {item.endReason === "SCHEDULED_END_REACHED" ? "Waktu terjadwal telah berakhir." : item.endReason === "PSYCHOLOGIST_NO_SHOW" ? "Psikolog tidak hadir dalam batas waktu." : item.endReason === "PSYCHOLOGIST_COMPLETED" ? "Konsultasi dinyatakan selesai." : "Sesi telah ditutup."}</p>}
         <dl className="consultation-times">
           <div><dt>Check-in peserta</dt><dd>{item.participantCheckedInAt ? `${time(item.participantCheckedInAt)} WIB` : "Belum tercatat"}</dd></div>
           <div><dt>Check-in psikolog</dt><dd>{item.psychologistCheckedInAt ? `${time(item.psychologistCheckedInAt)} WIB` : "Belum tercatat"}</dd></div>
@@ -110,7 +121,7 @@ function Dashboard({ role }: { role: ConsultationRole }) {
           {role === "PSYCHOLOGIST" && <>{actionButton(item, "start", "Mulai konsultasi", item.actions.start)}{actionButton(item, "end", "Akhiri konsultasi", item.actions.end)}</>}
         </div>
         <button type="button" className={buttonClass} aria-expanded={chatAppointment === item.appointmentId} onClick={() => setChatAppointment(current => current === item.appointmentId ? null : item.appointmentId)}>{chatAppointment === item.appointmentId ? "Tutup chat" : "Buka chat konsultasi"}</button>
-        {chatAppointment === item.appointmentId && <ConsultationChat appointmentId={item.appointmentId} active={!stale && item.appointmentStatus === "IN_PROGRESS" && item.effectiveStatus === "IN_PROGRESS"}/>}
+        {chatAppointment === item.appointmentId && <ConsultationChat appointmentId={item.appointmentId} active={item.appointmentStatus === "IN_PROGRESS" && item.effectiveStatus === "IN_PROGRESS"}/>}
       </article>)}
       {!data.items.some(item => item.history === group.history) && <p>Belum ada {group.history ? "riwayat" : "jadwal"} konsultasi.</p>}
     </div>)}

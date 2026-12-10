@@ -1,4 +1,5 @@
 import type { AppointmentStatus, ConsultationSessionStatus } from "@prisma/client";
+import { consultationPolicyEnabled } from "./local-policy";
 
 export type ConsultationRole = "PARTICIPANT" | "PSYCHOLOGIST";
 export type ConsultationAction = "participant-check-in" | "psychologist-check-in" | "start" | "end";
@@ -17,7 +18,7 @@ const allowed: Eligibility = { allowed: true, code: null, reason: null };
 
 // Unapproved development assumption only. No environment switch enables it in production.
 export const DEVELOPMENT_POLICY_NOTICE = "Aturan check-in sementara untuk pengembangan; kebijakan institusi belum disetujui.";
-export function developmentPolicyEnabled() { return process.env.NODE_ENV === "development" || process.env.NODE_ENV === "test"; }
+export function developmentPolicyEnabled() { return consultationPolicyEnabled(); }
 
 export function consistentLifecycle(row: Lifecycle) {
   const s = row.consultationSession;
@@ -41,8 +42,11 @@ export function consultationEligibility(row: Lifecycle, role: ConsultationRole, 
   if (!["CONFIRMED", "IN_PROGRESS"].includes(row.status) || s.endedAt
     || ["COMPLETED", "CLOSED", "NO_SHOW"].includes(s.status)) return denied("CONSULTATION_TERMINAL", "Konsultasi telah ditutup dan tidak dapat diubah.");
   if (now >= row.scheduledEndAt) return denied("CONSULTATION_WINDOW_ENDED", "Waktu konsultasi telah berakhir.");
-  if (now < row.scheduledStartAt) return denied("CONSULTATION_NOT_OPEN", "Tindakan tersedia saat jadwal konsultasi dimulai.");
-  if (["PARTICIPANT_LATE", "PSYCHOLOGIST_LATE"].includes(s.status)) return denied("CONSULTATION_POLICY_PENDING", "Penanganan keterlambatan menunggu kebijakan institusi.");
+  const phase5 = process.env.WELLBEING_CONSULTATION_POLICY === "phase5-v1";
+  const opensAt = new Date(row.scheduledStartAt.getTime() - (phase5 && action.endsWith("check-in") ? 10 * 60000 : 0));
+  if (now < opensAt) return denied("CONSULTATION_NOT_OPEN", phase5 && action.endsWith("check-in") ? "Check-in tersedia 10 menit sebelum jadwal dimulai." : "Tindakan tersedia saat jadwal konsultasi dimulai.");
+  if (s.status === "PARTICIPANT_LATE" || (!phase5 && s.status === "PSYCHOLOGIST_LATE")) return denied("CONSULTATION_POLICY_PENDING", "Penanganan keterlambatan menunggu kebijakan institusi.");
+  if (!developmentWindow && ["hosted", "staging"].includes(process.env.WELLBEING_RUNTIME ?? "")) return denied("CONSULTATION_POLICY_PENDING", "Konsultasi interaktif belum diaktifkan.");
   if (action === "end") return s.status === "IN_PROGRESS" ? allowed : denied("CONSULTATION_NOT_STARTED", "Konsultasi belum dimulai.");
   if (!developmentWindow) return denied("CONSULTATION_POLICY_PENDING", "Check-in dan mulai sesi menunggu persetujuan kebijakan institusi.");
   if (action === "start") {

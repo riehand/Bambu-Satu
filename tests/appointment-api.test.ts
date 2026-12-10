@@ -108,6 +108,19 @@ it("uses verified participant or psychologist identity for report access", async
   mocks.getCurrentProfile.mockResolvedValueOnce({ id: psychologistId, role: "PSYCHOLOGIST" });
   const response = await reportGet(req(`/api/reports/${reportId}`), { params: Promise.resolve({ reportId }) });
   expect(response.status).toBe(200);
-  expect(mocks.getReportForActor).toHaveBeenCalledWith(psychologistId, "PSYCHOLOGIST", reportId);
+  expect(mocks.getReportForActor).toHaveBeenCalledWith(psychologistId, "PSYCHOLOGIST", reportId, undefined);
   expect(response.headers.get("cache-control")).toContain("no-store");
+});
+
+it("validates web report appointment scope and denies Super Admin clinical access", async () => {
+ mocks.getCurrentProfile.mockResolvedValue({id: psychologistId, role: "PSYCHOLOGIST"});
+ const context = {params: Promise.resolve({reportId})};
+ expect((await reportGet(req(`/api/reports/${reportId}?appointmentId=${appointmentId}`), context)).status).toBe(200);
+ expect(mocks.getReportForActor).toHaveBeenCalledWith(psychologistId, "PSYCHOLOGIST", reportId, appointmentId);
+ mocks.getReportForActor.mockClear();
+ expect((await reportGet(req(`/api/reports/${reportId}?appointmentId=invalid`), context)).status).toBe(422);
+ expect(mocks.getReportForActor).not.toHaveBeenCalled();
+ mocks.getCurrentProfile.mockResolvedValue({id: participantId, role: "SUPERADMIN"});
+ expect((await reportGet(req(`/api/reports/${reportId}`), context)).status).toBe(403);
+ expect(mocks.getReportForActor).not.toHaveBeenCalled();
 });

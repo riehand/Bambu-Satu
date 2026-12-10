@@ -1,5 +1,6 @@
 // This Vite-only harness is outside src/app and is never served by Next.js.
 // No authentication bypass, Supabase connection or production fixture route.
+import { ChatbotConsentConnected } from "@/components/participant/chatbot-consent-connected";
 import { createRoot } from "react-dom/client";
 import { ParticipantShell } from "@/components/participant/shell";
 import { DashboardView } from "@/components/participant/dashboard";
@@ -32,17 +33,19 @@ const answers=state==="wemwbs"?set.questions.slice(0,21).map(q=>({questionId:q.i
 const persisted=JSON.parse(sessionStorage.getItem("synthetic-answers")??"null") as typeof answers|null;
 const unavailable=state==="unavailable"?"Belum ada periode akademik aktif. Asesmen belum tersedia.":null;
 let content;
-if(view==="loading") content=<Loading/>;
+if(view==="chatbot-consent") content=<ChatbotConsentConnected sessionId={fixtureId(300)} reportId={fixtureId(800)} sharingEnabled={state==="approved-synthetic"} notice={state==="approved-synthetic"?{policyVersion:"chatbot-assessment-sharing-v1",approvalReference:"LOCAL SYNTHETIC FIXTURE ONLY",recipient:"Synthetic test recipient",processingScope:"Synthetic test only",durationSeconds:2592000,retention:"Synthetic notice, not approval",withdrawal:"Per assessment"}:null}/>;
+else if(view==="loading") content=<Loading/>;
 else if(view==="admin") content=<AdminConsole today="2030-01-31" from="2030-01-01"/>;
 else if(view==="consultations") content=<ConsultationDashboard role={query.get("role")==="psychologist"?"PSYCHOLOGIST":"PARTICIPANT"}/>;
 else if(view==="report-download") content=<ReportDownloadFixture initiallyGenerated={state === "generated"}/>;
 else if(view==="psychologist-appointments") content=<PsychologistAppointmentList/>;
 else if(view==="availability") content=<PsychologistAvailability psychologistId={fixtureId(902)} psychologistName="Psikolog Uji Sintetis" today={query.get("today")??"2030-01-01"}/>;
 else if(view==="appointments") content=<AppointmentCenter/>;
+else if(view==="privacy") content=<AppointmentCenter privacyOnly/>;
 else if(view==="availability-editor") content=<PsychologistAvailabilityEditor today={query.get("today")??"2030-01-01"}/>;
 else if(view==="introduction") content=<Introduction quota={unavailable?null:quota} error={unavailable}/>;
 else if(view==="questionnaire") content=<Questionnaire sessionId={fixtureId(300)} initialRevision={Number(sessionStorage.getItem("synthetic-revision")??0)} initialAnswers={persisted??answers} questions={set.questions} dassInstructions={set.dassInstructions} wemwbsInstructions={set.wemwbsInstructions} dassOptions={set.dassOptions as {value:number;label:string}[]} wemwbsOptions={set.wemwbsOptions as {value:number;label:string}[]}/>;
-else if(view==="results") content=<ResultsView sessionId={fixtureId(300)} completedAt="2026-10-23T03:24:00Z" reportId={fixtureId(800)} reportStatus="GENERATED" scores={scores} history={history}/>;
+else if(view==="results") content=<ResultsView sessionId={fixtureId(300)} completedAt="2026-10-23T03:24:00Z" reportId={fixtureId(800)} scores={scores} history={history}/>;
 else if(view==="history") content=<HistoryList history={state==="populated"?history:[]}/>;
 else content=<DashboardView fullName="Peserta Uji Sintetis" quota={unavailable?null:quota} quotaError={unavailable} history={state==="populated"?history:[]} historyError={null}/>;
 createRoot(document.getElementById("root")!).render(<>{view==="admin"?<div className="admin-page">{content}</div>:view==="availability-editor"?<main className="ph-dashboard">{content}</main>:<ParticipantShell fullName="Peserta Uji Sintetis" userType="STUDENT">{content}</ParticipantShell>}<div className="fixture-label">FIXTURE SINTETIS · BUKAN DATA PENGGUNA</div></>);

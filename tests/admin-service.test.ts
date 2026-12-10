@@ -29,7 +29,7 @@ it.each(["overview", "periods", "detail", "psychologists", "appointments", "crea
 it("zero overview fills operational statuses with zeros and never enables clinical statistics", async () => {
   const result = await adminOverview(id(1), range);
   expect(result).toMatchObject({ activeParticipants: 0, activePsychologists: 0, assessmentsStarted: 0, assessmentsCompleted: 0, activePeriod: null, clinicalIndicatorsEnabled: false });
-  expect(result.appointments).toHaveLength(6); expect(result.consultations).toHaveLength(8); expect(result.appointments.every(row => row.count === 0)).toBe(true);
+  expect(result.appointments).toHaveLength(7); expect(result.consultations).toHaveLength(8); expect(result.appointments.every(row => row.count === 0)).toBe(true);
 });
 it("aggregates counts with separate temporal semantics and period relationships", async () => {
   mocks.userCount.mockResolvedValueOnce(12).mockResolvedValueOnce(2); mocks.assessments.mockResolvedValueOnce(5).mockResolvedValueOnce(3);
@@ -95,7 +95,7 @@ it("appointment oversight never selects or returns participant identifiers, note
   const row = { id: id(10), status: "CONFIRMED", scheduledStartAt: new Date("2030-01-01T02:00:00Z"), scheduledEndAt: new Date("2030-01-01T04:00:00Z"), psychologist: { fullName: "Psikolog" }, consultationSession: { status: "SCHEDULED" } };
   mocks.appointments.mockResolvedValue([row, { ...row, id: id(11) }]);
   const page = await adminAppointments(id(1), { ...range, limit: 1, periodId: id(2), status: "CONFIRMED" });
-  expect(Object.keys(page.items[0]).sort()).toEqual(["consultationStatus", "psychologistName", "scheduledEndAt", "scheduledStartAt", "status"]);
+  expect(Object.keys(page.items[0]).sort()).toEqual(["consultationStatus", "psychologistName", "scheduledEndAt", "scheduledStartAt", "status", "storedStatus"]);
   expect(JSON.stringify(mocks.appointments.mock.calls[0][0].select)).not.toMatch(/participant|report|consent|body|score|answer|assessment/);
   await adminAppointments(id(1), { ...range, limit: 1, cursor: page.nextCursor! });
   expect(mocks.appointments.mock.calls[1][0].where.OR[1]).toEqual({ scheduledStartAt: row.scheduledStartAt, id: { gt: id(10) } });

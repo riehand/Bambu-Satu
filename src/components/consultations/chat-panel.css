@@ -1,5 +1,5 @@
 .consultation-chat { border: 1px solid #dce4d9; border-radius: 14px; padding: 16px; margin-top: 16px; background: #fafbf8; }
-.consultation-chat h5 { font-size: 1rem; margin: 0 0 8px; }
+.consultation-chat h3 { font-size: 1rem; margin: 0 0 8px; }
 .consultation-chat > p, .consultation-chat small { color: #596158; font-size: .88rem; }
 .consultation-chat form { display: grid; gap: 8px; }
 .consultation-chat textarea { width: 100%; box-sizing: border-box; resize: vertical; min-height: 85px; border: 1px solid #a8b5a4; border-radius: 10px; padding: 10px; font: inherit; }
@@ -12,3 +12,12 @@
 .chat-own { background: #e1ecd9; justify-self: end; }
 .chat-peer { background: #eeece5; justify-self: start; }
 @media (max-width: 600px) { .consultation-chat { padding: 12px; } .consultation-messages li { max-width: 95%; } }
+
+.consultation-chat { min-width: 0; }
+.consultation-messages { overscroll-behavior: contain; scrollbar-gutter: stable; min-height: 100px; max-height: min(420px, 50dvh); }
+.consultation-messages li { min-width: 0; }
+.consultation-chat textarea { scroll-margin-block: 24px; }
+@media(max-width:600px) {
+  .consultation-chat textarea { font-size: 16px; }
+  .consultation-chat form button { min-height: 44px; width: 100%; }
+}

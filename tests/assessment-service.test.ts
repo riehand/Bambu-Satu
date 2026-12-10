@@ -9,11 +9,11 @@ const db = vi.hoisted(() => ({
 vi.mock("@/lib/prisma",()=>({prisma:db}));
 import { getActiveAcademicPeriod, getQuota, getSession, getQuestionnaire, getAssessmentHistory, startAssessmentSession, saveAnswers, submitAssessment } from "@/lib/assessment/service";
 const participantId = fixtureId(200), sessionId=fixtureId(300), periodId=fixtureId(400);
-const period = {id:periodId,name:"Synthetic semester",assessmentLimit:3,status:"ACTIVE"};
+const period = {id:periodId,name:"Synthetic semester",startDate:new Date("2020-01-01"),endDate:new Date("2099-12-31"),assessmentLimit:3,status:"ACTIVE"};
 function session() { return { id:sessionId,academicPeriodId:periodId,questionSetId:fixtureId(100),status:"IN_PROGRESS",revision:0,startedAt:new Date(),completedAt:null,answers:[],score:null,report:null }; }
 beforeEach(()=>{
   vi.resetAllMocks();
-  db.$transaction.mockImplementation(async fn=>fn(db)); db.$queryRaw.mockResolvedValue([{id:participantId}]);
+  db.$transaction.mockImplementation(async fn=>fn(db)); db.$queryRaw.mockResolvedValue([{id:participantId,today:"2026-12-04"}]);
   db.academicPeriod.findMany.mockResolvedValue([period]); db.assessmentQuestionSet.findMany.mockResolvedValue([syntheticQuestionSet()]);
   db.assessmentSession.count.mockResolvedValue(0); db.assessmentSession.findFirst.mockResolvedValue(null);
   db.assessmentSession.create.mockResolvedValue(session()); db.assessmentSession.update.mockResolvedValue({...session(),revision:1});
@@ -97,7 +97,8 @@ describe("atomic completion",()=>{
     expect(db.assessmentScore.create).not.toHaveBeenCalled();
   });
   it("rejects missing answers before scores or reports",async()=>{ db.assessmentSession.findFirst.mockResolvedValue(session()); await expect(submitAssessment(sessionId,participantId,{expectedRevision:0})).rejects.toMatchObject({code:"ASSESSMENT_INCOMPLETE"}); expect(db.assessmentScore.create).not.toHaveBeenCalled(); expect(db.report.create).not.toHaveBeenCalled(); });
-  it("calculates scores, creates pending metadata and completes in one transaction",async()=>{
+  it.each(["2026-12-04","2100-01-01"])("calculates scores, creates pending metadata and completes even after natural period expiry: %s",async today=>{
+    db.$queryRaw.mockResolvedValue([{id:participantId,today}]);
     const answers=syntheticQuestionSet().questions.map(q=>({questionId:q.id,answerValue:q.instrument==="DASS21"?0:3}));
     const result={...session(),status:"COMPLETED",completedAt:new Date("2026-10-23T10:00:00Z"),score:{depressionScore:0,depressionCategory:"NORMAL",anxietyScore:0,anxietyCategory:"NORMAL",stressScore:0,stressCategory:"NORMAL",wemwbsScore:42},report:{id:fixtureId(500)}};
     db.assessmentSession.findFirst.mockResolvedValueOnce({...session(),answers}).mockResolvedValue(result);
@@ -130,4 +131,15 @@ describe("persisted dashboard progress and period changes",()=>{
     expect(db.assessmentAnswer.upsert).not.toHaveBeenCalled();
     expect(db.assessmentScore.create).not.toHaveBeenCalled();
   });
+});
+
+it("database WIB clock blocks new starts outside dates while expired-period sessions remain resumable and savable",async()=>{
+ db.$queryRaw.mockResolvedValue([{id:participantId,today:"2100-01-01"}]);
+ await expect(startAssessmentSession(participantId,true)).rejects.toMatchObject({code:"PERIOD_OUTSIDE_DATES"});
+ expect((await getQuota(participantId)).availability?.code).toBe("PERIOD_OUTSIDE_DATES");
+ expect(db.assessmentSession.create).not.toHaveBeenCalled();
+ db.assessmentSession.findFirst.mockResolvedValue({...session(),updatedAt:new Date(),_count:{answers:1}});
+ expect(await startAssessmentSession(participantId,true)).toMatchObject({resumed:true});
+ expect((await getQuota(participantId)).availability).toBeNull();
+ expect(await saveAnswers(sessionId,participantId,{expectedRevision:0,answers:[{questionId:fixtureId(1),answerValue:2}]})).toMatchObject({saved:1});
 });

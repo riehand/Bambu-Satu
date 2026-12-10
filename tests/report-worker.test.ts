@@ -3,6 +3,7 @@ import type { PrismaClient } from "@prisma/client";
 const mocks = vi.hoisted(() => ({ read: vi.fn(), upload: vi.fn(), render: vi.fn(), verify: vi.fn(), query: vi.fn() }));
 vi.mock("@/lib/reports/storage", () => ({ downloadReportObject: mocks.read, uploadReportObject: mocks.upload, reportObjectKeyFor: (id: string) => `reports/${id}.pdf` }));
 vi.mock("@/lib/reports/pdf", () => ({ generateAssessmentReportPdf: mocks.render, isExpectedAssessmentReportPdf: mocks.verify }));
+vi.mock("@/lib/reports/pdf-renderer", () => ({ isExpectedAssessmentReportPdf: mocks.verify }));
 import { reportWorker, digestPdf } from "@/lib/reports/worker";
 const id = "00000000-0000-4000-8000-000000000301";
 const data = { reportId: id, assessmentSessionId: "00000000-0000-4000-8000-000000000401", assessmentDate: "2026-11-01T00:00:00+00:00",

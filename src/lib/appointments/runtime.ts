@@ -5,7 +5,8 @@ import { createAppointmentSchema,standaloneConsentSchema } from "@/lib/validatio
 import { consultationSessions, jakartaDate } from "@/lib/psychologist/availability-config";
 import { AppointmentError } from "./service";
 import type { AppointmentReportAccess } from "@/lib/reports/contracts";
-type AppointmentView = {
+export type AppointmentView = {
+ canCancel?:boolean;canAccept?:boolean;canReject?:boolean;cancelDeadline?:string;cancellationReason?:string|null;cancelledAt?:string|null;cancelledBy?:string|null;approvedAt?:string|null;
  appointmentId:string;status:string;scheduledStartAt:string;scheduledEndAt:string;bookedAt:string;participantNote:string|null;
  participant:{fullName:string;userType:string|null};psychologist:{id:string;fullName:string};consultationMethod:string|null;
  sessionType:string;assessmentDate:string|null;reportId?:string;assessmentSessionId?:string;canReconsent:boolean;
@@ -30,7 +31,7 @@ export async function runtimeBooking(actorId:string,input:unknown){
  if(c.reportConsent!==true)throw new AppointmentError("REPORT_CONSENT_REQUIRED","Persetujuan berbagi laporan diperlukan untuk pemesanan.",403);
  return databaseTransaction(async tx=>{
   assertDatabaseActor(actorId,"PARTICIPANT");
-  const [row]=await tx.$queryRaw<Array<{value:{appointmentId:string;consentId:string;consultationSessionId:string;status:"CONFIRMED";scheduledStartAt:string;scheduledEndAt:string}}>>`SELECT wb_guard.book_appointment(${c.psychologistId}::uuid,${c.assessmentSessionId}::uuid,${c.reportId}::uuid,${c.availabilityId}::uuid,${c.reportConsent},${c.participantNote??null}) AS value`;
+  const [row]=await tx.$queryRaw<Array<{value:{appointmentId:string;consentId:string;consultationSessionId:string;status:"PENDING";scheduledStartAt:string;scheduledEndAt:string}}>>`SELECT wb_guard.request_appointment(${c.psychologistId}::uuid,${c.assessmentSessionId}::uuid,${c.reportId}::uuid,${c.availabilityId}::uuid,${c.reportConsent},${c.participantNote??null}) AS value`;
   const [display]=await tx.$queryRaw<Array<{value:{id:string;fullName:string}|null}>>`SELECT wb_guard.psychologist_display(${c.psychologistId}::uuid) AS value`;
   const start=new Date(row.value.scheduledStartAt);
   const time=new Intl.DateTimeFormat("en-GB",{timeZone:"Asia/Jakarta",hour:"2-digit",minute:"2-digit",hourCycle:"h23"}).format(start);
@@ -79,5 +80,27 @@ export async function authorizeReportGrant(actorId:string,reportId:string){
   const [row]=await tx.$queryRaw<Array<{id:string|null}>>`SELECT wb_guard.report_access(${reportId}::uuid) AS id`;
   if(!row.id)throw new AppointmentError("REPORT_NOT_FOUND","Laporan tidak ditemukan.",404);
   return {reportId,consentId:row.id};
+ });
+}
+
+export async function runtimeWebReport(actorId: string, role: "PARTICIPANT" | "PSYCHOLOGIST", reportId: string, appointmentId?: string) {
+ return databaseTransaction(async tx => {
+  assertDatabaseActor(actorId, role);
+  const [row] = await tx.$queryRaw<Array<{data: {
+   id: string; assessmentSessionId: string; assessmentDate: string; generatedAt: null;
+   scores: {depression: {score: number; category: string}; anxiety: {score: number; category: string}; stress: {score: number; category: string}; wemwbs: {score: number}};
+   disclaimer: string;
+  }}>>`SELECT wb_guard.web_report(${reportId}::uuid, ${appointmentId ?? null}::uuid) AS data`;
+  return row.data;
+ });
+}
+
+export async function runtimeAppointmentAction(actorId: string, role: "PARTICIPANT" | "PSYCHOLOGIST", appointmentId: string, operation: "ACCEPT" | "REJECT" | "CANCEL", reason?: string) {
+ return databaseTransaction(async tx => {
+  assertDatabaseActor(actorId, role);
+  await tx.$queryRaw`SELECT wb_guard.appointment_action(${appointmentId}::uuid,${operation}::text,${reason ?? null}::text)`;
+  const [row] = await tx.$queryRaw<Array<{data:AppointmentView[]}>>`SELECT wb_guard.appointment_views(${appointmentId}::uuid) AS data`;
+  if (!row.data[0]) throw new AppointmentError("APPOINTMENT_NOT_FOUND", "Janji tidak ditemukan.", 404);
+  return row.data[0];
  });
 }

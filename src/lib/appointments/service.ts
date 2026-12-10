@@ -1,12 +1,14 @@
 import "server-only";
 import { gatewayMode,assertDatabaseActor } from "@/lib/dal/context";
-import { runtimeBooking,runtimeStandalone,runtimeAppointmentConsent,runtimeRevoke,runtimeAppointmentViews,runtimeBookingReportReady } from "./runtime";
+import { runtimeBooking,runtimeStandalone,runtimeAppointmentConsent,runtimeRevoke,runtimeAppointmentViews,runtimeBookingReportReady, runtimeWebReport } from "./runtime";
 export { authorizeReportGrant } from "./runtime";
 import { AppointmentStatus, ConsentAuditActorType, ConsentType, Prisma } from "@prisma/client";
-import { prisma } from "@/lib/prisma";
 import { sessionStartsAt, type ConsultationSessionType } from "@/lib/psychologist/availability-config";
+import { prisma } from "@/lib/prisma";
 import type { CreateAppointmentInput, StandaloneConsentInput } from "@/lib/validations/appointment";
 import type { AppointmentReportAccess } from "@/lib/reports/contracts";
+
+import { hasValidWebScores } from "@/lib/reports/web-readiness";
 
 type DB = Prisma.TransactionClient;
 export const REPORT_CONSENT_POLICY_VERSION = "report-sharing-v1";
@@ -63,7 +65,7 @@ async function latestCompletedReport(db: DB | typeof prisma, participantId: stri
     select: {
       id: true,
       completedAt: true,
-      score: { select: { id: true } },
+      score: { select: reportScoreSelect },
       report: { select: { id: true, assessmentSessionId: true, status: true, filePathOrObjectKey: true, generatedAt: true } },
     },
   });
@@ -71,7 +73,7 @@ async function latestCompletedReport(db: DB | typeof prisma, participantId: stri
 
 export async function getBookingContext(participantId: string) {
   const latest = await latestCompletedReport(prisma, participantId);
-  if (!latest || !latest.completedAt || !latest.score || !latest.report) return { latestAssessment: null, canBook: false };
+  if (!latest || !latest.completedAt || !hasValidWebScores(latest.score) || !latest.report) return { latestAssessment: null, canBook: false };
   return {
     latestAssessment: {
       assessmentSessionId: latest.id,
@@ -79,7 +81,7 @@ export async function getBookingContext(participantId: string) {
       reportId: latest.report.id,
       reportStatus: latest.report.status,
     },
-    canBook: latest.report.assessmentSessionId === latest.id && isGeneratedReport(latest.report)
+    canBook: latest.report.assessmentSessionId === latest.id && hasValidWebScores(latest.score)
       && (!gatewayMode() || await runtimeBookingReportReady(latest.report.id)),
   };
 }
@@ -92,14 +94,11 @@ export async function createAppointment(participantId: string, input: CreateAppo
       // Match Phase 2's participant lock so a newer assessment cannot race the latest-report check.
       await tx.$queryRaw`SELECT id FROM public.users WHERE id = ${participantId}::uuid FOR UPDATE`;
       const latest = await latestCompletedReport(tx, participantId);
-      if (!latest || !latest.completedAt || !latest.score || !latest.report) {
+      if (!latest || !latest.completedAt || !hasValidWebScores(latest.score) || !latest.report) {
         throw new AppointmentError("ASSESSMENT_REQUIRED", "Asesmen terbaru yang selesai belum tersedia.", 409);
       }
       if (latest.id !== input.assessmentSessionId || latest.report.id !== input.reportId || latest.report.assessmentSessionId !== latest.id) {
         throw new AppointmentError("ASSESSMENT_REPORT_NOT_LATEST", "Gunakan laporan dari asesmen terbaru Anda.", 409);
-      }
-      if (!isGeneratedReport(latest.report)) {
-        throw new AppointmentError("REPORT_NOT_GENERATED", "Laporan terbaru belum siap untuk pemesanan.", 409);
       }
 
       await tx.$queryRaw`SELECT id FROM public.users WHERE id = ${input.psychologistId}::uuid AND role = 'PSYCHOLOGIST' AND is_active FOR SHARE`;
@@ -138,16 +137,10 @@ export async function createAppointment(participantId: string, input: CreateAppo
         reportId: latest.report.id,
         availabilityId: slot.id,
         participantNote: input.participantNote || null,
-        status: AppointmentStatus.CONFIRMED,
+        status: AppointmentStatus.PENDING,
         scheduledStartAt: startAt,
         scheduledEndAt: endAt,
         bookedAt: now,
-      } });
-      const consultationSession = await tx.consultationSession.create({ data: {
-        appointmentId: appointment.id,
-        status: "SCHEDULED",
-        scheduledStartAt: startAt,
-        scheduledEndAt: endAt,
       } });
       const consent = await createConsent(tx, {
         participantId,
@@ -162,7 +155,7 @@ export async function createAppointment(participantId: string, input: CreateAppo
         appointmentId: appointment.id,
         status: appointment.status,
         consentId: consent.id,
-        consultationSessionId: consultationSession.id,
+        consultationSessionId: null,
         psychologist: { id: psychologist.id, fullName: psychologist.fullName },
         date,
         sessionType: slot.session_type,
@@ -212,7 +205,7 @@ export async function listPsychologistAppointments(psychologistId: string) {
       id: true, participantId: true, psychologistId: true, assessmentSessionId: true, reportId: true,
       status: true, scheduledStartAt: true, scheduledEndAt: true, participantNote: true,
       participant: { select: { fullName: true, userType: true } },
-      assessmentSession: { select: { participantId: true, status: true, completedAt: true, score: { select: { id: true } } } },
+      assessmentSession: { select: { id: true, participantId: true, status: true, completedAt: true, score: { select: reportScoreSelect } } },
       report: { select: { id: true, assessmentSessionId: true, status: true, filePathOrObjectKey: true, generatedAt: true } },
       availability: { select: { sessionType: true } },
       consultationSession: { select: { status: true, participantCheckedInAt: true, psychologistCheckedInAt: true, endedAt: true } },
@@ -232,7 +225,7 @@ export async function listPsychologistAppointments(psychologistId: string) {
     if (item.psychologistId !== psychologistId || item.assessmentSession.participantId !== item.participantId
       || item.report.id !== item.reportId || item.report.assessmentSessionId !== item.assessmentSessionId
       || item.assessmentSession.status !== "COMPLETED" || !item.assessmentSession.completedAt || !item.assessmentSession.score
-      || !isGeneratedReport(item.report)) return { status: "REPORT_UNAVAILABLE" };
+      || !hasValidWebScores(item.assessmentSession.score)) return { status: "REPORT_UNAVAILABLE" };
     return { status: "AVAILABLE", reportId: item.reportId, consentType: grant.consentType };
   }
   return appointments.map((item) => ({
@@ -278,16 +271,15 @@ export async function grantStandaloneConsent(participantId: string, input: Stand
   try {
     return await prisma.$transaction(async (tx) => {
       const report = await tx.report.findFirst({
-        where: { id: input.reportId, assessmentSessionId: input.assessmentSessionId, assessmentSession: { participantId, status: "COMPLETED" } },
+        where: { id: input.reportId, assessmentSessionId: input.assessmentSessionId, assessmentSession: { participantId, status: "COMPLETED", completedAt: { not: null } } },
         select: { id: true, assessmentSessionId: true, status: true, filePathOrObjectKey: true, generatedAt: true },
       });
       if (!report) throw new AppointmentError("REPORT_NOT_FOUND", "Laporan tidak ditemukan.", 404);
-      if (!isGeneratedReport(report)) throw new AppointmentError("REPORT_NOT_GENERATED", "Laporan belum siap untuk dibagikan.", 409);
       await tx.$queryRaw`SELECT id FROM public.users WHERE id = ${input.psychologistId}::uuid AND role = 'PSYCHOLOGIST' AND is_active FOR SHARE`;
       const psychologist = await tx.user.findFirst({ where: { id: input.psychologistId, role: "PSYCHOLOGIST", isActive: true }, select: { id: true } });
       if (!psychologist) throw new AppointmentError("PSYCHOLOGIST_NOT_FOUND", "Psikolog tidak tersedia.", 404);
-      const score = await tx.assessmentScore.findUnique({ where: { assessmentSessionId: report.assessmentSessionId }, select: { id: true } });
-      if (!score) throw new AppointmentError("ASSESSMENT_REQUIRED", "Hasil asesmen belum lengkap.", 409);
+      const score = await tx.assessmentScore.findUnique({ where: { assessmentSessionId: report.assessmentSessionId }, select: reportScoreSelect });
+      if (!hasValidWebScores(score)) throw new AppointmentError("ASSESSMENT_REQUIRED", "Hasil asesmen belum lengkap.", 409);
       const now = new Date();
       const consent = await createConsent(tx, {
         participantId, assessmentSessionId: report.assessmentSessionId, reportId: report.id,
@@ -486,13 +478,13 @@ export async function revokeConsent(participantId: string, consentId: string) {
 type ReportRow = Prisma.ReportGetPayload<{
   select: {
     id: true; assessmentSessionId: true; status: true; filePathOrObjectKey: true; generatedAt: true;
-    assessmentSession: { select: { participantId: true; status: true; completedAt: true; score: { select: typeof reportScoreSelect } } };
+    assessmentSession: { select: { id: true; participantId: true; status: true; completedAt: true; score: { select: typeof reportScoreSelect } } };
   };
 }>;
 
 const actorReportSelect = {
   id: true, assessmentSessionId: true, status: true, filePathOrObjectKey: true, generatedAt: true,
-  assessmentSession: { select: { participantId: true, status: true, completedAt: true, score: { select: reportScoreSelect } } },
+  assessmentSession: { select: { id: true, participantId: true, status: true, completedAt: true, score: { select: reportScoreSelect } } },
 } satisfies Prisma.ReportSelect;
 
 type ReportGrantScope = { participantId: string; reportId: string; assessmentSessionId: string; psychologistId: string; appointmentId?: string };
@@ -554,7 +546,7 @@ async function authorizePsychologistReport(actorId: string, report: ReportRow, r
       assessmentSessionId: report.assessmentSessionId, psychologistId: actorId, appointmentId,
     }, serverNow);
     if (!selectedGrant) return false;
-    if (recordAccess && isGeneratedReport(report)) await tx.consentAuditEvent.create({ data: {
+    if (recordAccess) await tx.consentAuditEvent.create({ data: {
       consentId: selectedGrant.id, actorType: ConsentAuditActorType.USER,
       actorUserId: actorId, action: "ACCESSED", occurredAt: serverNow,
     } });
@@ -563,10 +555,10 @@ async function authorizePsychologistReport(actorId: string, report: ReportRow, r
   if (!authorized) throw new AppointmentError("REPORT_ACCESS_DENIED", "Akses ke laporan ini tidak diizinkan.", 403);
 }
 
-async function loadAuthorizedReport(actorId: string, role: "PARTICIPANT" | "PSYCHOLOGIST", reportId: string, recordAccess = true, appointmentId?: string) {
+async function loadAuthorizedReport(actorId: string, role: "PARTICIPANT" | "PSYCHOLOGIST", reportId: string, recordAccess = true, appointmentId?: string, requirePdf = false) {
   if (role !== "PARTICIPANT" && role !== "PSYCHOLOGIST") throw new AppointmentError("FORBIDDEN", "Akses tidak diizinkan.", 403);
   const report = await prisma.report.findUnique({ where: { id: reportId }, select: actorReportSelect });
-  if (!report || report.assessmentSession.status !== "COMPLETED" || !report.assessmentSession.completedAt || !report.assessmentSession.score) {
+  if (!report || report.id !== reportId || report.assessmentSession.id !== report.assessmentSessionId || report.assessmentSession.status !== "COMPLETED" || !report.assessmentSession.completedAt || !hasValidWebScores(report.assessmentSession.score)) {
     throw new AppointmentError("REPORT_NOT_FOUND", "Laporan tidak ditemukan.", 404);
   }
   if (role === "PARTICIPANT") {
@@ -579,25 +571,26 @@ async function loadAuthorizedReport(actorId: string, role: "PARTICIPANT" | "PSYC
       });
       if (!appointment) throw new AppointmentError("REPORT_ACCESS_DENIED", "Akses ke laporan ini tidak diizinkan.", 403);
     }
-    await authorizePsychologistReport(actorId, report, recordAccess, appointmentId);
+    await authorizePsychologistReport(actorId, report, recordAccess && (!requirePdf || isGeneratedReport(report)), appointmentId);
   }
-  if (!isGeneratedReport(report)) throw new AppointmentError("REPORT_NOT_GENERATED", "Laporan belum siap.", 409);
+  if (requirePdf && !isGeneratedReport(report)) throw new AppointmentError("REPORT_NOT_GENERATED", "PDF belum siap.", 409);
   return report;
 }
 
 export async function getReportArtifactForActor(actorId: string, role: "PARTICIPANT" | "PSYCHOLOGIST", reportId: string, appointmentId?: string) {
   // Check before Storage access; the route confirms again after read-back so a
   // grant revoked during the download cannot authorize the final response.
-  return loadAuthorizedReport(actorId, role, reportId, false, appointmentId);
+  return loadAuthorizedReport(actorId, role, reportId, false, appointmentId, true);
 }
 
 export async function confirmReportDownloadAccess(actorId: string, role: "PARTICIPANT" | "PSYCHOLOGIST", reportId: string, appointmentId?: string) {
-  await loadAuthorizedReport(actorId, role, reportId, true, appointmentId);
+  await loadAuthorizedReport(actorId, role, reportId, true, appointmentId, true);
 }
 
-export async function getReportForActor(actorId: string, role: "PARTICIPANT" | "PSYCHOLOGIST", reportId: string) {
-  const report = await loadAuthorizedReport(actorId, role, reportId);
-  if (!report.assessmentSession.completedAt || !report.assessmentSession.score) {
+export async function getReportForActor(actorId: string, role: "PARTICIPANT" | "PSYCHOLOGIST", reportId: string, appointmentId?: string) {
+  if (gatewayMode()) return runtimeWebReport(actorId, role, reportId, appointmentId);
+  const report = await loadAuthorizedReport(actorId, role, reportId, true, appointmentId);
+  if (!report.assessmentSession.completedAt || !hasValidWebScores(report.assessmentSession.score)) {
     throw new AppointmentError("REPORT_NOT_FOUND", "Laporan tidak ditemukan.", 404);
   }
   const scores = report.assessmentSession.score;
