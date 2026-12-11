@@ -86,3 +86,31 @@ test("a successful status without a persistence acknowledgement never displays S
   await expect(page.getByRole("status")).toContainText("belum tersimpan");
   await expect(page.getByRole("button", { name: "Selanjutnya" })).toBeDisabled();
 });
+
+test("successful submit navigates once to results without a racing refresh", async ({ page }) => {
+  let submits = 0;
+  await page.route("**/submit", route => { submits++; return route.fulfill({ json: { success: true, data: { status: "COMPLETED" } } }); });
+  await page.goto("/?view=questionnaire&state=review");
+  await page.evaluate(() => {
+    const events: unknown[] = [];
+    Object.assign(window, { navigationEvents: events });
+    window.addEventListener("test-router", e => events.push((e as CustomEvent).detail));
+  });
+  await page.getByRole("button", { name: "Kirim & lihat hasil" }).click();
+  await page.getByRole("button", { name: "Ya, kirim asesmen" }).click();
+  await expect(page).toHaveURL(/\/participant\/assessment\/[^/]+\/results$/);
+  expect(submits).toBe(1);
+  expect(await page.evaluate(() => Reflect.get(window, "navigationEvents"))).toEqual([{ action: "replace", path: new URL(page.url()).pathname }]);
+});
+
+test("temporary result failure offers a read-only retry and history without resubmission", async ({ page }) => {
+  const mutations: string[] = [];
+  page.on("request", request => { if (request.method() === "POST") mutations.push(request.url()); });
+  await page.goto("/?view=request-recovery");
+  await expect(page.getByRole("status")).toContainText("tidak perlu mengulang asesmen");
+  await expect(page.getByRole("link", { name: "Buka riwayat asesmen" })).toHaveAttribute("href", "/participant/history");
+  await page.evaluate(() => { window.addEventListener("test-router", e => { Object.assign(window, { recoveryAction: (e as CustomEvent).detail.action }); }); });
+  await page.getByRole("button", { name: "Coba lagi" }).click();
+  expect(await page.evaluate(() => Reflect.get(window, "recoveryAction"))).toBe("refresh");
+  expect(mutations).toEqual([]);
+});

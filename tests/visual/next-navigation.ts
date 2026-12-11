@@ -4,6 +4,6 @@ export function usePathname() {
 }
 export function useRouter() { return {
   push: (path:string)=>{window.history.pushState({},"",path);},
-  replace: (path:string)=>{window.history.replaceState({},"",path);},
-  refresh: ()=>{},
+  replace: (path:string)=>{window.dispatchEvent(new CustomEvent("test-router",{detail:{action:"replace",path}}));window.history.replaceState({},"",path);},
+  refresh: ()=>{window.dispatchEvent(new CustomEvent("test-router",{detail:{action:"refresh"}}));},
 }; }

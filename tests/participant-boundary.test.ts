@@ -80,3 +80,9 @@ it("unavailable database fails closed with no raw error disclosure", async () =>
   await expect(getCurrentProfile()).rejects.toThrow("DATABASE_UNAVAILABLE");
   expect(state.lookup).not.toHaveBeenCalled();
 });
+
+it.each(["DATABASE_UNAVAILABLE", "SIGNER_UNAVAILABLE", "AUTH_UNAVAILABLE", "PROFILE_UNAVAILABLE"])("%s does not redirect a page to login", async code => {
+  state.verify.mockRejectedValue(new DalError(code));
+  await expect(requirePageRole("PARTICIPANT")).rejects.toThrow("PROFILE_TEMPORARILY_UNAVAILABLE");
+  expect(state.lookup).not.toHaveBeenCalled();
+});

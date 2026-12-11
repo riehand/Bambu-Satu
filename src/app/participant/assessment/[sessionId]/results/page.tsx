@@ -8,6 +8,7 @@ import { getAssessmentHistory, getSession } from "@/lib/assessment/service";
 import { loadAssessmentData } from "@/lib/assessment/page-data";
 import { sessionIdSchema } from "@/lib/validations/assessment";
 import { ResultsView } from "@/components/participant/results";
+import { RequestRecovery } from "@/components/participant/request-recovery";
 import { DataError } from "@/components/participant/ui";
 import { ChatbotConsentConnected } from "@/components/participant/chatbot-consent-connected";
 import { chatbotSharingEnabled, chatbotApprovedNotice } from "@/lib/integrations/chatbot/consent-runtime";
@@ -36,7 +37,7 @@ async function ResultsPageContent({
   });
 
   if (!loaded.data) {
-    return <DataError message={loaded.error} />;
+    return <RequestRecovery />;
   }
 
   const { session, history } = loaded.data;

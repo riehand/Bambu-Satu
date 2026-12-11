@@ -1,4 +1,7 @@
 import "server-only";
+import { cache } from "react";
+import { authFailureCode } from "./verification";
+import { reportFailure } from "@/lib/diagnostics";
 import type { User } from "@prisma/client";
 import { gatewayMode, hasDatabaseRequest, withVerifiedDatabaseRequest, verifiedDatabaseSubject, DalError } from "@/lib/dal/context";
 import { redirect, unstable_rethrow } from "next/navigation";
@@ -33,7 +36,8 @@ async function readCurrentProfile() {
     verifiedId = verifiedDatabaseSubject();
   } else {
     const { data, error } = await supabase.auth.getUser();
-    if (error || !data.user || !data.user.email_confirmed_at) throw new AuthError("unauthenticated");
+    if (error) throw new DalError(authFailureCode(error));
+    if (!data.user || !data.user.email_confirmed_at) throw new AuthError("unauthenticated");
     verifiedId = data.user.id;
   }
   const profile = gatewayMode() ? await prisma.user.findUnique({
@@ -67,17 +71,20 @@ export async function requireApiRole(role: AppRole) {
   return profile;
 }
 
+const getPageProfile = cache(getCurrentProfile);
+
 export async function requirePageRole(role: AppRole) {
   // Auth and the DAL freshness clock belong to a real request, not prerender.
   await connection();
   let profile;
   try {
-    profile = await getCurrentProfile();
+    profile = await getPageProfile();
   } catch (error) {
     // Preserve Next.js request-time rendering signals with Cache Components.
     unstable_rethrow(error);
-    const reason = error instanceof AuthError ? error.reason : "unavailable";
-    redirect(`/auth/login?reason=${reason}`);
+    if (error instanceof AuthError) redirect(`/auth/login?reason=${error.reason}`);
+    reportFailure("PAGE_PROFILE", error);
+    throw new Error("PROFILE_TEMPORARILY_UNAVAILABLE");
   }
   if (profile.role !== role) redirect(dashboardPaths[profile.role]);
   return profile;

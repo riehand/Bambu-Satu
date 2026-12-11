@@ -1,3 +1,5 @@
+import { isSessionRejection } from "@/lib/auth/verification";
+import { reportFailure } from "@/lib/diagnostics";
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 import { getSupabaseConfig } from "@/lib/supabase/config";
@@ -19,9 +21,19 @@ export async function proxy(request: NextRequest) {
       },
     },
   });
-  const { data, error } = await supabase.auth.getClaims();
+  // Proxy refreshes cookies; authoritative authorization remains in each DAL/API.
+  // Transient verification failures must not redirect a valid session to login.
+  let unauthenticated = false;
+  try {
+    const { data, error } = await supabase.auth.getClaims();
+    unauthenticated = error ? isSessionRejection(error) : !data?.claims;
+    if (error && !unauthenticated) reportFailure("AUTH_PROXY", error);
+  } catch (error) {
+    unauthenticated = isSessionRejection(error);
+    if (!unauthenticated) reportFailure("AUTH_PROXY", error);
+  }
   const protectedPage = /^\/(participant|psychologist|admin)(\/|$)/.test(request.nextUrl.pathname);
-  if (protectedPage && (error || !data?.claims)) {
+  if (protectedPage && unauthenticated) {
     const target = request.nextUrl.clone();
     target.pathname = "/auth/login";
     target.search = "";
@@ -34,5 +46,5 @@ export async function proxy(request: NextRequest) {
 }
 
 export const config = {
-  matcher: ["/participant/:path*", "/psychologist/:path*", "/admin/:path*", "/auth/:path*", "/api/auth/:path*"],
+  matcher: ["/participant/:path*", "/psychologist/:path*", "/admin/:path*", "/auth/:path*", "/api/:path*"],
 };
