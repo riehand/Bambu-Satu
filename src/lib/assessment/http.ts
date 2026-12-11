@@ -1,4 +1,5 @@
 import "server-only";
+import { reportFailure } from "@/lib/diagnostics";
 import { gatewayMode, hasDatabaseRequest, databaseTransaction, DalError } from "@/lib/dal/context";
 import { withApplicationDatabase } from "@/lib/auth/session";
 import { NextResponse } from "next/server";
@@ -32,6 +33,7 @@ export async function assessmentApi(work: (participantId: string) => Promise<unk
     if (error instanceof AuthError) safe = new AssessmentError(error.reason === "unauthenticated" ? "UNAUTHORIZED" : "FORBIDDEN", "Akses peserta diperlukan.", error.reason === "unauthenticated" ? 401 : 403);
     else if (error instanceof ZodError || error instanceof SyntaxError) safe = new AssessmentError("VALIDATION_ERROR", "Data permintaan tidak valid.", 422);
     else safe = publicAssessmentError(error);
+    if (safe.httpStatus === 503) reportFailure("ASSESSMENT_API", error);
     // No request body, answers, user details or database error text is logged.
     return NextResponse.json({ success: false, error: { code: safe.code, message: safe.message } }, { status: safe.httpStatus, headers: privateHeaders });
   }

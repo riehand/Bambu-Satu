@@ -109,7 +109,7 @@ describe("login/logout and origin checks", () => {
     const response = await login(request("login", input));
     expect(response.status).toBe(503);
     expect(await response.text()).not.toContain("DB secret");
-    expect(mocks.signOut).toHaveBeenCalled();
+    expect(mocks.signOut).not.toHaveBeenCalled();
   });
   it.each([login, register, logout, resend])("rejects cross-origin mutation", async handler => {
     expect((await handler(request("auth", input, "https://attacker.example"))).status).toBe(403);
@@ -173,4 +173,10 @@ describe("registration and confirmation", () => {
     expect((await resend(request("resend", { email: input.email }))).status).toBe(202);
     expect(mocks.resend).toHaveBeenCalledWith({ type: "signup", email: "test@example.com", options: { emailRedirectTo: `${origin}/auth/confirm` } });
   });
+});
+
+it("keeps the valid login session when profile infrastructure is unavailable", async () => {
+  mocks.findUnique.mockRejectedValue(new DalError("DATABASE_UNAVAILABLE"));
+  expect((await login(request("login", { email: input.email, password: input.password }))).status).toBe(503);
+  expect(mocks.signOut).not.toHaveBeenCalled();
 });

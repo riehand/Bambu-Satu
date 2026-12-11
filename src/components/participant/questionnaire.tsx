@@ -120,14 +120,14 @@ export function Questionnaire(props: QuestionnaireProps) {
         if (result.error?.code === "STALE_REVISION") setConflict(true);
         throw new Error(result.error?.message ?? "Asesmen belum berhasil dikirim.");
       }
-      router.replace(`/participant/assessment/${props.sessionId}/results`); router.refresh();
+      router.replace(`/participant/assessment/${props.sessionId}/results`);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Periksa koneksi dan coba kirim lagi.");
       setSubmitting(false); busy.current = false; closeConfirmation();
     }
   }
   function leave() {
-    if (!busy.current && !dirty) { router.push("/participant/dashboard"); router.refresh(); }
+    if (!busy.current && !dirty) { router.push("/participant/dashboard"); }
   }
 
   return <>

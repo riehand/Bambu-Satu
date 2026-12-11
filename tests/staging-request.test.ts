@@ -16,7 +16,7 @@ it("forwards the exact verified access token into a transaction-bound staging cl
   try {
     await installHostedRuntime({ $transaction: transaction } as unknown as PrismaClient, audience, sign);
     const getSession = vi.fn().mockResolvedValue({ data: { session: { access_token: "synthetic-token" } }, error: null });
-    await expect(withVerifiedDatabaseRequest({ getSession, getUser: async () => ({ data: { user: null }, error: "invalid" }) }, async () => databaseTransaction(async () => "forbidden"))).rejects.toThrow("AUTH_REQUIRED");
+    await expect(withVerifiedDatabaseRequest({ getSession, getUser: async () => ({ data: { user: null }, error: { code: "bad_jwt", status: 401 } }) }, async () => databaseTransaction(async () => "forbidden"))).rejects.toThrow("AUTH_REQUIRED");
     expect(transaction).not.toHaveBeenCalled();
     const getUser = vi.fn().mockResolvedValue({ data: { user: { id, email_confirmed_at: "confirmed" } }, error: null });
     expect(await withVerifiedDatabaseRequest({ getSession, getUser }, () => databaseTransaction(async () => "allowed"))).toBe("allowed");

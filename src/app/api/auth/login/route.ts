@@ -1,3 +1,4 @@
+import { reportFailure } from "@/lib/diagnostics";
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { loginSchema } from "@/lib/validations/auth";
@@ -22,11 +23,12 @@ export async function POST(request: Request) {
       const profile = await getCurrentProfile();
       return NextResponse.json({ success: true, redirectTo: dashboardPaths[profile.role] }, { headers: privateHeaders });
     } catch (error) {
-      await supabase.auth.signOut({ scope: "local" });
       if (error instanceof AuthError) {
+        await supabase.auth.signOut({ scope: "local" });
         const message = error.reason === "inactive" ? "Akun Anda tidak aktif. Hubungi pengelola." : "Profil akun belum tersedia atau belum terverifikasi. Hubungi pengelola.";
         return jsonError(message, 403);
       }
+      reportFailure("LOGIN_PROFILE", error);
       return jsonError("Profil belum dapat dimuat. Coba lagi nanti.", 503);
     }
   } catch {
