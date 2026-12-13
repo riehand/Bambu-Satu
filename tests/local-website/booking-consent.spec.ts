@@ -63,9 +63,14 @@ test("real availability, booking, both dashboards, private PDF and revoke/recons
     const date=new Intl.DateTimeFormat("en-CA",{timeZone:"Asia/Jakarta",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date(Date.now()+attempt*86400000));
     evidence.date=date;
     await login(psychologist,fixture.psychologists[0],"psychologist");
-    await psychologist.getByLabel("Metode konsultasi",{exact:true}).fill("Tatap muka — ruang uji lokal");
+    // Phase 9 Sprint 3: the profile editor lives on its own page.
+    await psychologist.getByRole("navigation",{name:"Navigasi psikolog"}).getByRole("link",{name:"Profil saya"}).click();
+    await expect(psychologist).toHaveURL(/\/psychologist\/profile$/);
+    await psychologist.getByRole("textbox",{name:"Metode konsultasi",exact:true}).fill(`Tatap muka — ruang uji lokal ${attempt}`);
     await psychologist.getByRole("button",{name:"Simpan profil",exact:true}).click();
-    await expect(psychologist.getByText("Profil berhasil disimpan.",{exact:true})).toBeVisible();
+    await expect(psychologist.getByText("Profil tersimpan. Peserta akan melihat informasi terbaru di direktori.",{exact:true})).toBeVisible();
+    await psychologist.reload(); await expect(psychologist.getByRole("textbox",{name:"Metode konsultasi",exact:true})).toHaveValue(`Tatap muka — ruang uji lokal ${attempt}`);
+    await psychologist.goto("/psychologist/dashboard");
     await psychologist.locator('input[type="date"]').fill(date);
     const morning=psychologist.locator(".ph-session-row").filter({hasText:"Pagi"}).getByRole("checkbox");
     await expect(morning).toBeEnabled(); await morning.check();

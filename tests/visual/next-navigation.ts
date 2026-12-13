@@ -1,4 +1,5 @@
 export function usePathname() {
+  if (window.location.pathname.startsWith("/participant/")) return window.location.pathname;
   const view=new URLSearchParams(window.location.search).get("view") ?? "dashboard";
   return view === "questionnaire" ? "/participant/assessment/test" : view === "introduction" ? "/participant/assessment" : view === "results" ? "/participant/assessment/test/results" : `/participant/${view}`;
 }

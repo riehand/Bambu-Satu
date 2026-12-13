@@ -18,6 +18,10 @@ import { PsychologistAppointmentList } from "@/components/psychologist/appointme
 import { ConsultationDashboard } from "@/components/consultations/dashboard";
 import { AdminConsole } from "@/components/admin/console";
 import Loading from "@/app/participant/loading";
+import { PsychologistDetailUnavailable, PsychologistDetailView, PsychologistDirectoryUnavailable, PsychologistDirectoryView, type PublicPsychologist } from "@/components/participant/psychologist-directory";
+import { PsychologistProfileView } from "@/components/psychologist/profile-view";
+import { PsychologistDashboardView } from "@/components/psychologist/dashboard-view";
+import { parseDirectoryState } from "@/lib/psychologist/directory-state";
 import { syntheticQuestionSet, fixtureId } from "../fixtures/assessment";
 import "@/app/participant/participant.css";
 import "@/app/psychologist/psychologist.css";
@@ -46,8 +50,33 @@ const boundary:Record<string,number[]>={
 const answers=pick(boundary[state]??[]);
 const persisted=JSON.parse(sessionStorage.getItem("synthetic-answers")??"null") as typeof answers|null;
 const unavailable=state==="unavailable"?"Belum ada periode akademik aktif. Asesmen belum tersedia.":null;
+// Phase 9 Sprint 3: synthetic directory served at the real paths so links, refresh and
+// direct entry behave like the app. Filtering mirrors the server (exact term, active only).
+const directoryPath=/^\/participant\/psychologists\/?$/.test(location.pathname), detailMatch=location.pathname.match(/^\/participant\/psychologists\/([^/]+)$/);
+const syntheticPsychologists:PublicPsychologist[]=Array.from({length:45},(_,i)=>({id:fixtureId(1000+i),fullName:`Psikolog Sintetis ${String(i+1).padStart(2,"0")}`,
+  professionalTitle:i%3===2?null:"Psikolog",qualification:i%3===2?null:"Psikolog Klinis (fixture)",education:i===0?"Pendidikan fixture sintetis":null,
+  shortBio:i%3===2?null:"Ringkasan profil fixture sintetis.",areasOfFocus:i%2===0?["Stres","Kecemasan"]:["Kecemasan"],
+  consultationMethod:i===0?"Daring (fixture)":null,consultationLocation:null,languages:i%4===0?["Indonesia","Inggris"]:["Indonesia"]}));
+const directoryState=parseDirectoryState(new URLSearchParams(location.search));
+const directoryFixture=query.get("fixture");
 let content;
-if(view==="back-navigation") content=<main><BackLink target="home"/><BackLink target="login"/><BackLink target="participant"/><BackLink target="history"/><BackLink target="directory"/><BackLink target="psychologist"/></main>;
+if(directoryPath){
+  const matching=syntheticPsychologists.filter(p=>(!directoryState.focus||p.areasOfFocus.includes(directoryState.focus))&&(!directoryState.language||p.languages.includes(directoryState.language)));
+  content=directoryFixture==="unavailable"?<PsychologistDirectoryUnavailable/>:<PsychologistDirectoryView state={directoryState} result={{items:matching.slice((directoryState.page-1)*20,directoryState.page*20),total:matching.length,limit:20}}/>;
+}
+else if(detailMatch){
+  const found=syntheticPsychologists.find(p=>p.id===detailMatch[1]);
+  content=directoryFixture==="unavailable"?<PsychologistDetailUnavailable state={directoryState}/>:found?<PsychologistDetailView psychologist={found} state={directoryState} today="2030-01-01"/>:<main><h1>404 fixture</h1></main>;
+}
+else if(view==="psychologist-profile"){
+  const profile=state==="empty"?null:state==="complete"?{professionalTitle:"Psikolog",qualification:"Psikolog Klinis (fixture)",education:"Pendidikan fixture sintetis",shortBio:"Ringkasan profil fixture sintetis.",areasOfFocus:["Stres","Kecemasan"],consultationMethod:"Daring (fixture)",consultationLocation:"Lokasi umum fixture",languages:["Indonesia"]}
+    :{professionalTitle:"Psikolog",qualification:null,education:null,shortBio:"Ringkasan profil fixture sintetis.",areasOfFocus:["Stres"],consultationMethod:null,consultationLocation:null,languages:["Indonesia"]};
+  // Harness-only stand-in for the server: a mocked PATCH response may store its echo here.
+  const persistedProfile=JSON.parse(sessionStorage.getItem("synthetic-profile")??"null") as typeof profile;
+  content=<PsychologistProfileView fullName="Psikolog Uji Sintetis" profile={persistedProfile??profile} unavailable={state==="unavailable"}/>;
+}
+else if(view==="psychologist-dashboard") content=<PsychologistDashboardView fullName="Psikolog Uji Sintetis" today="2030-01-01"/>;
+else if(view==="back-navigation") content=<main><BackLink target="home"/><BackLink target="login"/><BackLink target="participant"/><BackLink target="history"/><BackLink target="directory"/><BackLink target="psychologist"/></main>;
 else if(view==="chatbot-consent") content=<ChatbotConsentConnected sessionId={fixtureId(300)} reportId={fixtureId(800)} sharingEnabled={state==="approved-synthetic"} notice={state==="approved-synthetic"?{policyVersion:"chatbot-assessment-sharing-v1",approvalReference:"LOCAL SYNTHETIC FIXTURE ONLY",recipient:"Synthetic test recipient",processingScope:"Synthetic test only",durationSeconds:2592000,retention:"Synthetic notice, not approval",withdrawal:"Per assessment"}:null}/>;
 else if(view==="request-recovery") content=<RequestRecovery/>;
 else if(view==="loading") content=<Loading/>;
@@ -64,4 +93,4 @@ else if(view==="questionnaire") content=<Questionnaire sessionId={fixtureId(300)
 else if(view==="results") content=<ResultsView sessionId={fixtureId(300)} completedAt="2026-10-23T03:24:00Z" reportId={fixtureId(800)} scores={scores} history={history}/>;
 else if(view==="history") content=<HistoryList history={state==="populated"?history:[]}/>;
 else content=<DashboardView fullName="Peserta Uji Sintetis" quota={unavailable?null:quota} quotaError={unavailable} history={state==="populated"?history:[]} historyError={null}/>;
-createRoot(document.getElementById("root")!).render(<>{view==="admin"?<div className="admin-page">{content}</div>:view==="availability-editor"?<main className="ph-dashboard">{content}</main>:<ParticipantShell fullName="Peserta Uji Sintetis" userType="STUDENT">{content}</ParticipantShell>}<div className="fixture-label">FIXTURE SINTETIS · BUKAN DATA PENGGUNA</div></>);
+createRoot(document.getElementById("root")!).render(<>{view.startsWith("psychologist-") && view!=="psychologist-appointments"?content:view==="admin"?<div className="admin-page">{content}</div>:view==="availability-editor"?<main className="ph-dashboard">{content}</main>:<ParticipantShell fullName="Peserta Uji Sintetis" userType="STUDENT">{content}</ParticipantShell>}<div className="fixture-label">FIXTURE SINTETIS · BUKAN DATA PENGGUNA</div></>);

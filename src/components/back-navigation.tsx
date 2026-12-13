@@ -13,9 +13,13 @@ const destinations = {
   psychologist: { href: "/psychologist/dashboard#overview", label: "Kembali ke ringkasan" },
 } as const;
 export type BackDestination = keyof typeof destinations;
-export function BackLink({ target }: { target: BackDestination }) {
+// A query suffix is only ever appended to a fixed internal destination, and only
+// when it is an already-encoded "?key=value" string (built by URLSearchParams).
+const SAFE_SEARCH = /^\?[A-Za-z0-9%=&._+~*'()-]{1,400}$/;
+export function BackLink({ target, search }: { target: BackDestination; search?: string }) {
   const { href, label } = destinations[target];
-  return <Link className={styles.back} href={href}><Icon name="arrow"/>{label}</Link>;
+  const suffix = search && SAFE_SEARCH.test(search) && !href.includes("#") ? search : "";
+  return <Link className={styles.back} href={`${href}${suffix}`}><Icon name="arrow"/>{label}</Link>;
 }
 export function BackAction({ children, onClick, disabled = false }: { children: React.ReactNode; onClick: () => void; disabled?: boolean }) {
   return <button className={styles.back} type="button" disabled={disabled} onClick={onClick}><Icon name="arrow"/>{children}</button>;
