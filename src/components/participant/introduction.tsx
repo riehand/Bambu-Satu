@@ -1,4 +1,5 @@
 "use client";
+import { BackLink } from "@/components/back-navigation";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
@@ -19,10 +20,11 @@ export function Introduction({ quota, error }: { quota: Quota | null; error: str
       const response = await fetch("/api/assessment/sessions", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ processingConsent: consent }) });
       const result = await response.json();
       if (!response.ok) throw new Error(result.error?.message ?? "Asesmen belum dapat dimulai.");
+      if (!result.success || typeof result.data?.assessmentSessionId !== "string" || !/^[a-zA-Z0-9-]+$/.test(result.data.assessmentSessionId)) throw new Error("Sesi asesmen belum dapat dikonfirmasi. Coba lagi untuk melanjutkan sesi yang tersimpan.");
       router.push(`/participant/assessment/${result.data.assessmentSessionId}`);
     } catch (e) { setFailure(e instanceof Error ? e.message : "Periksa koneksi Anda lalu coba lagi."); setPending(false); busy.current = false; }
   }
-  return <>
+  return <><BackLink target="participant"/>
     <div className="wb-page-heading"><h1>Mulai dengan mengenali diri.</h1><p>Tidak ada jawaban benar atau salah. Pilih yang paling sesuai dengan pengalaman Anda.</p></div>
     <div className="wb-info-grid"><div className="wb-info"><Icon name="clock"/>Sekitar 10–15 menit</div><div className="wb-info"><Icon name="clipboard"/>35 pertanyaan seluruhnya</div><div className="wb-info"><Icon name="check"/>Progres tersimpan di akun</div></div>
     <div className="wb-grid-two"><section className="wb-card wb-instrument-card"><h2>DASS-21</h2><span className="wb-eyebrow">Bagian 1 · 21 pertanyaan</span><h3>Perasaan Anda selama seminggu terakhir</h3><p>Depression Anxiety Stress Scales membantu Anda merefleksikan gejala depresi, kecemasan, dan stres. Setiap jawaban menggunakan skala 0–3.</p><hr/><p className="wb-footnote">Hasil menggambarkan respons Anda, bukan diagnosis klinis. Skor setiap dimensi dikalikan dua untuk kategori standar.</p></section><section className="wb-card wb-instrument-card"><h2>WEMWBS</h2><span className="wb-eyebrow wb-blue">Bagian 2 · 14 pertanyaan</span><h3>Kesejahteraan Anda selama dua minggu terakhir</h3><p>Warwick–Edinburgh Mental Wellbeing Scale membantu Anda merefleksikan perasaan positif dan keseharian. Setiap jawaban menggunakan skala 1–5.</p><hr/><p className="wb-footnote">Skor total berada pada rentang 14–70. Platform ini tidak memberikan kategori diagnosis untuk WEMWBS.</p></section></div>

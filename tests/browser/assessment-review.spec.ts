@@ -84,7 +84,7 @@ test("a successful status without a persistence acknowledgement never displays S
   await page.goto("/?view=questionnaire");
   await page.getByRole("radio").first().check();
   await expect(page.getByRole("status")).toContainText("belum tersimpan");
-  await expect(page.getByRole("button", { name: "Selanjutnya" })).toBeDisabled();
+  await expect(page.getByRole("button", { name: "Simpan & lanjut", exact: true })).toBeEnabled();
 });
 
 test("successful submit navigates once to results without a racing refresh", async ({ page }) => {

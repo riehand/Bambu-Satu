@@ -1,6 +1,6 @@
+import { BackLink } from "@/components/back-navigation";
 import { ServiceUnavailable } from "@/components/service-unavailable";
 import { Suspense } from "react";
-import Link from "next/link";
 import { notFound } from "next/navigation";
 import { requirePageRole, withApplicationDatabase } from "@/lib/auth/session";
 import { getPsychologistById } from "@/lib/psychologist/service";
@@ -15,11 +15,11 @@ async function PsychologistDetailContent({ params }: { params: Promise<{ psychol
   if (!parsedId.success) notFound();
   let psychologist;
   try { psychologist = await withApplicationDatabase(() => getPsychologistById(parsedId.data)); }
-  catch { return <ServiceUnavailable title="Profil psikolog belum tersedia" message="Informasi profesional dan jadwal belum dapat dimuat. Coba lagi nanti atau kembali ke direktori."/>; }
+  catch { return <><BackLink target="directory"/><ServiceUnavailable title="Profil psikolog belum tersedia" message="Informasi profesional dan jadwal belum dapat dimuat. Coba lagi nanti atau kembali ke direktori."/></>; }
   if (!psychologist) notFound();
 
   return <>
-    <Link className="wb-back-link" href="/participant/psychologists">← Kembali ke direktori</Link>
+    <BackLink target="directory"/>
     <div className="wb-page-heading"><span className="wb-eyebrow">{psychologist.professionalTitle || "Psikolog"}</span><h1>{psychologist.fullName}</h1><p>{psychologist.qualification || "Informasi profesional"}</p></div>
     <section className="wb-card wb-psychologist-detail"><h2>Tentang psikolog</h2><p>{psychologist.shortBio || "Profil ini belum memiliki ringkasan."}</p>
       {psychologist.education && <div><h3>Pendidikan</h3><p>{psychologist.education}</p></div>}

@@ -34,3 +34,10 @@
   .wb-app :is(input:not([type=checkbox]):not([type=radio]),textarea,select) { font-size: 16px; max-width: 100%; }
   .wb-button, .wb-book-button { min-height: 44px; }
 }
+
+/* Only pending persistence animates; reduced motion retains a static indicator. */
+.wb-spinner{display:inline-block;width:1em;height:1em;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;flex-shrink:0;animation:wb-saving-spin .8s linear infinite}
+@keyframes wb-saving-spin{to{transform:rotate(360deg)}}
+@media(prefers-reduced-motion:reduce){.wb-spinner{animation:none}}
+
+.wb-back-arrow { display: inline-flex; transform: rotate(180deg); }

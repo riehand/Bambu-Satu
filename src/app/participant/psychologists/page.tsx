@@ -1,3 +1,4 @@
+import { BackLink } from "@/components/back-navigation";
 import { Suspense } from "react";
 import Link from "next/link";
 import { AuthError, requirePageRole, withApplicationDatabase } from "@/lib/auth/session";
@@ -29,12 +30,12 @@ async function PsychologistsDirectoryContent({ searchParams }: { searchParams: S
   } catch (error) {
     unstable_rethrow(error);
     if (error instanceof AuthError) redirect(`/auth/login?reason=${error.reason}`);
-    return <ServiceUnavailable title="Direktori psikolog belum tersedia" message="Profil dan jadwal belum dapat dimuat. Tidak ada pemesanan yang dilakukan. Silakan coba lagi nanti."/>;
+    return <><BackLink target="participant"/><ServiceUnavailable title="Direktori psikolog belum tersedia" message="Profil dan jadwal belum dapat dimuat. Tidak ada pemesanan yang dilakukan. Silakan coba lagi nanti."/></>;
   }
   const pageHref = (value: number) => `/participant/psychologists?${new URLSearchParams({ page: String(value), ...(focus ? { focus } : {}), ...(language ? { language } : {}) })}`;
   const pageCount = Math.max(1, Math.ceil(result.total / result.limit));
 
-  return <>
+  return <><BackLink target="participant"/>
     <div className="wb-page-heading"><h1>Kenali psikolog</h1><p>Lihat informasi profesional dari psikolog yang terdaftar di WellBeing Hub.</p></div>
     <div className="wb-notice"><p>Pilih profil psikolog untuk melihat jadwal dan persyaratan pemesanan konsultasi.</p></div>
     <form className="wb-directory-filters" action="/participant/psychologists"><label>Area fokus<input name="focus" maxLength={50} defaultValue={focus} placeholder="Contoh: Stres"/></label><label>Bahasa layanan<input name="language" maxLength={50} defaultValue={language} placeholder="Contoh: Indonesia"/></label><button className="wb-button" type="submit">Cari psikolog</button><Link href="/participant/psychologists" className="wb-button secondary">Reset filter</Link></form><p className="wb-muted">{result.total} profil sesuai filter ? Waktu jadwal dalam WIB</p>

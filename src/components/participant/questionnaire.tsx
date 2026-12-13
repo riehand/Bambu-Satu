@@ -30,8 +30,9 @@ function SubmissionConfirmation({ pending, onCancel, onConfirm }: {
     <p id="confirm-description">Seluruh 35 jawaban telah tersimpan. Setelah dikirim, jawaban tidak dapat diubah dan satu kesempatan asesmen akan digunakan. Hasil tetap pribadi.</p>
     <div className="wb-actions">
       <button ref={cancel} className="wb-button secondary" disabled={pending} onClick={onCancel}>Periksa lagi</button>
-      <button className="wb-button" disabled={pending} onClick={onConfirm}>{pending ? "Mengirim…" : "Ya, kirim asesmen"}</button>
+      <button className="wb-button" disabled={pending} aria-busy={pending} onClick={onConfirm}>{pending ? <><span className="wb-spinner" aria-hidden="true"/>Mengirim...</> : "Ya, kirim asesmen"}</button>
     </div>
+    {pending && <p role="status">Mengirim jawaban. Tunggu konfirmasi hasil.</p>}
   </dialog>;
 }
 
@@ -47,6 +48,10 @@ export function Questionnaire(props: QuestionnaireProps) {
   const [conflict, setConflict] = useState(false);
   const [confirming, setConfirming] = useState(false);
   const busy = useRef(false);
+  const saving = useRef<Promise<boolean> | null>(null);
+  const navigating = useRef(false);
+  const [intent, setIntent] = useState<"next" | "previous" | "exit" | "review" | null>(null);
+  const [notice, setNotice] = useState("");
   const heading = useRef<HTMLHeadingElement>(null);
   const submitButton = useRef<HTMLButtonElement>(null);
   const restoreSubmitFocus = useRef(false);
@@ -78,12 +83,19 @@ export function Questionnaire(props: QuestionnaireProps) {
     }
   }, [confirming]);
 
-  async function save(answer: Answer) {
-    if (busy.current || conflict) return;
-    busy.current = true; setDraft(answer); setStatus("saving"); setError("");
+  function save(answer: Answer): Promise<boolean> {
+    if (saving.current) return saving.current;
+    if (busy.current || conflict) return Promise.resolve(false);
+    const request = persist(answer);
+    saving.current = request;
+    void request.finally(() => { if (saving.current === request) saving.current = null; });
+    return request;
+  }
+  async function persist(answer: Answer): Promise<boolean> {
+    busy.current = true; setNotice(""); setDraft(answer); setStatus("saving"); setError("");
     try {
       const response = await fetch(`/api/assessment/sessions/${props.sessionId}/answers`, {
-        method: "PUT", headers: { "Content-Type": "application/json" },
+        signal: AbortSignal.timeout(15000), method: "PUT", headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ expectedRevision: revision, answers: [answer] }),
       });
       const result = await response.json();
@@ -91,24 +103,40 @@ export function Questionnaire(props: QuestionnaireProps) {
         if (result.error?.code === "STALE_REVISION") setConflict(true);
         throw new Error(result.error?.message ?? "Jawaban belum tersimpan.");
       }
-      if (result.data?.saved !== 1 || result.data?.revision !== revision + 1)
+      if (!result.success || result.data?.saved !== 1 || result.data?.revision !== revision + 1)
         throw new Error("Penyimpanan belum dapat dikonfirmasi. Muat ulang untuk memeriksa jawaban Anda.");
       setAnswers(current => replaceAnswer(current, answer));
       setRevision(result.data.revision); setStatus("saved"); setDraft(null);
+      return true;
     } catch (e) {
-      setStatus("error"); setError(e instanceof Error ? e.message : "Koneksi terputus. Coba simpan lagi.");
+      setStatus("error"); setError(e instanceof Error && e.name === "TimeoutError"
+        ? "Penyimpanan terlalu lama. Periksa koneksi dan coba simpan lagi; jawaban tetap dipertahankan."
+        : e instanceof Error ? e.message : "Koneksi terputus. Coba simpan lagi.");
+      return false;
     } finally { busy.current = false; }
   }
-  function move(next: number) {
-    if (busy.current || dirty || conflict) return;
-    setIndex(next); setStatus("idle"); setError("");
+  async function navigate(next: number | "exit") {
+    if (navigating.current || submitting || conflict) return;
+    navigating.current = true;
+    setIntent(next === "exit" ? "exit" : next === props.questions.length ? "review" : next > index ? "next" : "previous");
+    try {
+      const persisted = saving.current ? await saving.current : draft ? await save(draft) : true;
+      if (!persisted) return;
+      if (next === "exit") { router.push("/participant/dashboard"); return; }
+      setIndex(next); setStatus("idle"); setError("");
+      setNotice(saved || draft ? "Jawaban tersimpan. Anda dapat melanjutkan." : "");
+    } finally {
+      navigating.current = false;
+      setIntent(null);
+    }
   }
+  function move(next: number) { void navigate(next); }
   function closeConfirmation() {
     restoreSubmitFocus.current = true;
     setConfirming(false);
   }
   async function submit() {
-    if (busy.current || missingCount !== 0 || conflict) return;
+    if (busy.current || navigating.current || missingCount !== 0 || conflict) return;
     busy.current = true; setSubmitting(true); setError("");
     try {
       const response = await fetch(`/api/assessment/sessions/${props.sessionId}/submit`, {
@@ -120,6 +148,7 @@ export function Questionnaire(props: QuestionnaireProps) {
         if (result.error?.code === "STALE_REVISION") setConflict(true);
         throw new Error(result.error?.message ?? "Asesmen belum berhasil dikirim.");
       }
+      if (!result.success || result.data?.status !== "COMPLETED") throw new Error("Hasil pengiriman belum dapat dikonfirmasi. Coba lagi atau periksa riwayat asesmen.");
       router.replace(`/participant/assessment/${props.sessionId}/results`);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Periksa koneksi dan coba kirim lagi.");
@@ -127,12 +156,12 @@ export function Questionnaire(props: QuestionnaireProps) {
     }
   }
   function leave() {
-    if (!busy.current && !dirty) { router.push("/participant/dashboard"); }
+    void navigate("exit");
   }
 
   return <>
     <header className="wb-question-header"><Brand/><strong>Check-in pribadi Anda</strong>
-      <button className="wb-button secondary" disabled={dirty || submitting} onClick={leave}>Simpan & lanjut nanti</button>
+      <button className="wb-button secondary" disabled={!!intent || submitting || conflict} aria-busy={intent === "exit"} onClick={leave}>{intent === "exit" ? <><span className="wb-spinner" aria-hidden="true"/>Menyimpan progres...</> : "Simpan & lanjut nanti"}</button>
     </header>
     <main className="wb-question-main" id="main-content">
       <div className={`wb-progress${!isDass && !review ? " wb-progress-wemwbs" : ""}`}>
@@ -156,7 +185,7 @@ export function Questionnaire(props: QuestionnaireProps) {
               if (q.instrument !== instrument) return null;
               const answer = answers.find(a => a.questionId === q.id);
               const label = (instrument === "DASS21" ? props.dassOptions : props.wemwbsOptions).find(o => o.value === answer?.answerValue)?.label;
-              return <button key={q.id} disabled={submitting || conflict} onClick={() => move(i)}>
+              return <button key={q.id} disabled={submitting || !!intent || conflict} onClick={() => move(i)}>
                 <span className="wb-review-copy"><strong>{q.questionNumber}. {q.questionText}</strong>
                   <span>{answer ? `${answer.answerValue} · ${label}` : "Belum dijawab"}</span></span>
                 <span className="wb-review-edit">{answer ? "Ubah" : "Lengkapi"}<Icon name="arrow"/></span>
@@ -166,12 +195,12 @@ export function Questionnaire(props: QuestionnaireProps) {
           {error && <p role="alert" className="wb-error-text">{error}</p>}
           {conflict && <button className="wb-button secondary" onClick={() => window.location.reload()}>Muat ulang jawaban tersimpan</button>}
           <div className="wb-question-actions">
-            <button className="wb-button secondary" disabled={submitting || conflict} onClick={() => move(34)}>Kembali</button>
+            <button className="wb-button secondary" disabled={submitting || !!intent || conflict} onClick={() => move(34)}>Kembali</button>
             <button ref={submitButton} className="wb-button" disabled={submitting || missingCount !== 0 || conflict} onClick={() => setConfirming(true)}>Kirim & lihat hasil<Icon name="arrow"/></button>
           </div>
         </> : <>
           <p className="wb-timeframe">{isDass ? "Ingat kembali seminggu terakhir…" : "Ingat kembali dua minggu terakhir…"}</p>
-          <fieldset disabled={status === "saving" || conflict}>
+          <fieldset disabled={status === "saving" || !!intent || conflict}>
             <legend><h1 ref={heading} tabIndex={-1}>{question.questionText}</h1></legend>
             <p className="wb-question-instruction">{isDass ? props.dassInstructions : props.wemwbsInstructions}</p>
             <div className="wb-answers">{options.map(option => <label className="wb-answer" key={`${question.id}-${option.value}`}>
@@ -182,19 +211,20 @@ export function Questionnaire(props: QuestionnaireProps) {
           </fieldset>
           <div className="wb-save-status" role="status" aria-live="polite">
             {(status === "saved" || (saved && status === "idle")) && <Icon name="check"/>}
-            {saveStatusLabel(saved && status === "idle" ? "saved" : status)}
+            {status === "saving" && <span className="wb-spinner" aria-hidden="true"/>}
+            {status === "idle" && notice ? notice : saveStatusLabel(saved && status === "idle" ? "saved" : status)}
           </div>
           {error && <div role="alert"><p className="wb-error-text">{error}</p>
             {conflict ? <button className="wb-button secondary" onClick={() => window.location.reload()}>Muat ulang jawaban tersimpan</button>
               : <button className="wb-button secondary" disabled={status === "saving"} onClick={() => draft && void save(draft)}>Coba simpan lagi</button>}
           </div>}
           <div className="wb-question-actions">
-            <button className="wb-button secondary" disabled={index === 0 || dirty || conflict} onClick={() => move(index - 1)}>Sebelumnya</button>
-            <button className="wb-button" disabled={!saved || dirty || conflict} onClick={() => move(index + 1)}>
-              {index === 34 ? "Tinjau jawaban" : index === 20 ? "Lanjut ke WEMWBS" : "Selanjutnya"}<Icon name="arrow"/>
+            <button className="wb-button secondary" disabled={index === 0 || !!intent || conflict} aria-busy={intent === "previous"} onClick={() => move(index - 1)}>{intent === "previous" ? <><span className="wb-spinner" aria-hidden="true"/>Menyimpan jawaban...</> : <><span className="wb-back-arrow"><Icon name="arrow"/></span>Sebelumnya</>}</button>
+            <button className="wb-button" disabled={selected === undefined || !!intent || conflict} aria-busy={intent === "next" || intent === "review"} onClick={() => move(index + 1)}>
+              {intent === "next" || intent === "review" ? <><span className="wb-spinner" aria-hidden="true"/>Menyimpan jawaban...</> : <>{index === 34 ? "Tinjau jawaban" : index === 20 ? "Lanjut ke WEMWBS" : "Simpan & lanjut"}<Icon name="arrow"/></>}
             </button>
           </div>
-          {index !== 34 && <button className="wb-review-link" disabled={dirty || conflict} onClick={() => move(props.questions.length)}>Tinjau semua jawaban ({answeredCount}/35)</button>}
+          {index !== 34 && <button className="wb-review-link" disabled={!!intent || conflict} onClick={() => move(props.questions.length)}>Tinjau semua jawaban ({answeredCount}/35)</button>}
         </>}
       </section>
       <p className="wb-footnote">Ambil jeda kapan pun Anda perlu. Jawaban yang berhasil disimpan tetap tersedia di akun Anda. Hasil tidak dibagikan secara otomatis.</p>

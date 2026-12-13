@@ -1,3 +1,4 @@
+import { BackLink } from "@/components/back-navigation";
 import Image from "next/image";
 import Link from "next/link";
 import { Brand, Icon } from "@/components/participant/icons";
@@ -11,6 +12,6 @@ export function AuthShell({ children, registration = false }: { children: React.
       {registration ? <><ul>{["Refleksi sesuai ritme Anda", "Hasil tetap pribadi", "Terhubung dengan dukungan manusia"].map(text => <li key={text}><Icon name="shield"/>{text}</li>)}</ul><div className="auth-note">Identitas kampus digunakan untuk mengenali akun Anda, bukan sebagai label hasil asesmen.</div></> : <Image loading="eager" src="/images/wellbeing-space.svg" alt="Ilustrasi ruang tenang dengan kursi, tanaman, dan cahaya jendela" width={800} height={700} className="auth-art"/>}
       <small>Untuk mahasiswa dan dosen Telkom University.</small>
     </aside>
-    <section className="auth-content"><Link className="auth-back" href="/">← Kembali ke beranda</Link>{children}<footer className="auth-footer"><Link href="/privacy">Privasi & persetujuan</Link><span> · </span><Link href="/help">Bantuan</Link></footer></section>
+    <section className="auth-content"><BackLink target={registration ? "login" : "home"}/>{children}<footer className="auth-footer"><Link href="/privacy">Privasi & persetujuan</Link><span> · </span><Link href="/help">Bantuan</Link></footer></section>
   </main>;
 }

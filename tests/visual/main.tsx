@@ -1,5 +1,6 @@
 // This Vite-only harness is outside src/app and is never served by Next.js.
 // No authentication bypass, Supabase connection or production fixture route.
+import { BackLink } from "@/components/back-navigation";
 import { ChatbotConsentConnected } from "@/components/participant/chatbot-consent-connected";
 import { RequestRecovery } from "@/components/participant/request-recovery";
 import { createRoot } from "react-dom/client";
@@ -34,7 +35,8 @@ const answers=state==="wemwbs"?set.questions.slice(0,21).map(q=>({questionId:q.i
 const persisted=JSON.parse(sessionStorage.getItem("synthetic-answers")??"null") as typeof answers|null;
 const unavailable=state==="unavailable"?"Belum ada periode akademik aktif. Asesmen belum tersedia.":null;
 let content;
-if(view==="chatbot-consent") content=<ChatbotConsentConnected sessionId={fixtureId(300)} reportId={fixtureId(800)} sharingEnabled={state==="approved-synthetic"} notice={state==="approved-synthetic"?{policyVersion:"chatbot-assessment-sharing-v1",approvalReference:"LOCAL SYNTHETIC FIXTURE ONLY",recipient:"Synthetic test recipient",processingScope:"Synthetic test only",durationSeconds:2592000,retention:"Synthetic notice, not approval",withdrawal:"Per assessment"}:null}/>;
+if(view==="back-navigation") content=<main><BackLink target="home"/><BackLink target="login"/><BackLink target="participant"/><BackLink target="history"/><BackLink target="directory"/><BackLink target="psychologist"/></main>;
+else if(view==="chatbot-consent") content=<ChatbotConsentConnected sessionId={fixtureId(300)} reportId={fixtureId(800)} sharingEnabled={state==="approved-synthetic"} notice={state==="approved-synthetic"?{policyVersion:"chatbot-assessment-sharing-v1",approvalReference:"LOCAL SYNTHETIC FIXTURE ONLY",recipient:"Synthetic test recipient",processingScope:"Synthetic test only",durationSeconds:2592000,retention:"Synthetic notice, not approval",withdrawal:"Per assessment"}:null}/>;
 else if(view==="request-recovery") content=<RequestRecovery/>;
 else if(view==="loading") content=<Loading/>;
 else if(view==="admin") content=<AdminConsole today="2030-01-31" from="2030-01-01"/>;

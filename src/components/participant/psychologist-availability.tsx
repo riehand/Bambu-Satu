@@ -1,4 +1,5 @@
 "use client";
+import { BackAction } from "@/components/back-navigation";
 
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
@@ -118,6 +119,7 @@ export function PsychologistAvailability({ psychologistId, psychologistName, tod
     {selected && context?.canBook && <label className="wb-booking-note">Catatan untuk psikolog (opsional)<textarea maxLength={500} rows={3} value={note} disabled={bookingId !== null} onChange={event => setNote(event.target.value)} placeholder="Hal yang ingin Anda sampaikan sebelum sesi"/><small>{note.length}/500 karakter</small></label>}
     {selected && context?.canBook && context.latestAssessment && <label className="wb-report-consent"><input type="checkbox" checked={consent} disabled={bookingId !== null} onChange={(event) => setConsent(event.target.checked)}/><span>Saya setuju membagikan laporan asesmen terbaru yang selesai kepada {psychologistName} untuk konsultasi ini. Persetujuan ini khusus untuk laporan, psikolog, dan janji yang dibuat; dapat dicabut kapan saja.</span></label>}
     {context && !context.latestAssessment && <p className="wb-notice">Selesaikan asesmen DASS-21 dan WEMWBS sebelum membuat janji. <Link href="/participant/assessment">Mulai asesmen</Link></p>}
+    {selected && <BackAction disabled={bookingId !== null} onClick={() => { setSelected(null); setConsent(false); }}>Kembali ke pilihan jadwal</BackAction>}
     {selected && <button className="wb-button" type="button" disabled={!consent || uncertain || bookingId !== null || loading || failed || contextFailed} onClick={() => void book(selected)}>{bookingId ? "Menyimpan janji..." : "Konfirmasi pemesanan"}</button>}
     {uncertain && <p className="wb-notice" role="status">Periksa <Link href="/participant/appointments">daftar janji</Link> sebelum memesan kembali. Pengiriman ulang pada halaman ini dinonaktifkan untuk mencegah janji ganda.</p>}
     {error && <p className="wb-error" role="alert">{error}</p>}

@@ -34,6 +34,8 @@ export function AppointmentCenter({ privacyOnly = false }: { privacyOnly?: boole
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
   const [pending, setPending] = useState("");
+  const reading = useRef(false);
+  const [refreshing, setRefreshing] = useState(false);
   const [loaded, setLoaded] = useState(false);
   const [optionsUnavailable, setOptionsUnavailable] = useState(false);
 
@@ -69,20 +71,24 @@ export function AppointmentCenter({ privacyOnly = false }: { privacyOnly?: boole
   }, []);
 
   const refresh = useCallback(async () => {
+    if (reading.current) return;
+    reading.current = true; setRefreshing(true);
     try { applyCenterData(await fetchCenterData()); }
-    catch (cause) { setError(cause instanceof Error ? cause.message : "Data belum dapat dimuat."); }
+    catch (cause) { setLoaded(false); setError(cause instanceof Error ? cause.message : "Data belum dapat dimuat."); }
+    finally { reading.current = false; setRefreshing(false); }
   }, [applyCenterData, fetchCenterData]);
 
   useEffect(() => {
     let active = true;
+    reading.current = true;
     void fetchCenterData().then((data) => { if (active) applyCenterData(data); })
       .catch((cause) => { if (active) setError(cause instanceof Error ? cause.message : "Data belum dapat dimuat."); })
-      .finally(() => { if (active) setLoading(false); });
+      .finally(() => { if (active) { setLoading(false); reading.current = false; } });
     return () => { active = false; };
   }, [applyCenterData, fetchCenterData]);
 
   async function revoke(consent: Consent) {
-    if (mutation.current) return;
+    if (mutation.current || reading.current) return;
     mutation.current = true;
     setPending(consent.consentId);
     setError(""); setMessage("");
@@ -98,7 +104,7 @@ export function AppointmentCenter({ privacyOnly = false }: { privacyOnly?: boole
 
   async function grantStandalone() {
     if (!context?.canBook || !context.latestAssessment || !psychologistId || !standaloneConsent) return;
-    if (mutation.current) return;
+    if (mutation.current || reading.current) return;
     mutation.current = true;
     setPending("standalone"); setError(""); setMessage("");
     setStandaloneConsent(false);
@@ -117,7 +123,7 @@ export function AppointmentCenter({ privacyOnly = false }: { privacyOnly?: boole
 
   async function reconsent(appointment: Appointment) {
     if (!reconsentChecks[appointment.appointmentId]) return;
-    if (mutation.current) return;
+    if (mutation.current || reading.current) return;
     mutation.current = true;
     setPending(appointment.appointmentId); setError(""); setMessage("");
     setReconsentChecks((current) => ({ ...current, [appointment.appointmentId]: false }));
@@ -135,11 +141,11 @@ export function AppointmentCenter({ privacyOnly = false }: { privacyOnly?: boole
 
   const isActive = (consent: Consent) => consent.active;
   if (loading) return <p className="wb-muted" role="status">Memuat janji konsultasi...</p>;
-  if (!loaded) return <div><p className="wb-error" role="alert">{error || "Data janji belum dapat dimuat."}</p><button type="button" className="wb-button secondary" onClick={() => void refresh()}>Muat ulang janji</button></div>;
+  if (!loaded) return <div><p className="wb-error" role="alert">{error || "Data janji belum dapat dimuat."}</p><button type="button" className="wb-button secondary" disabled={refreshing} onClick={() => void refresh()}>{refreshing ? "Memuat ulang janji..." : "Muat ulang janji"}</button></div>;
   return <div className="wb-appointment-center">
     {error && <p className="wb-error" role="alert">{error}</p>}
     {message && <p className="wb-success" role="status">{message}</p>}
-    <button type="button" className="wb-button secondary" disabled={pending !== ""} onClick={() => void refresh()}>Muat ulang janji</button>
+    <button type="button" className="wb-button secondary" disabled={pending !== "" || refreshing} onClick={() => void refresh()}>{refreshing ? "Memuat ulang janji..." : "Muat ulang janji"}</button>
 
     {!privacyOnly && <section className="wb-card">
       <h2>Janji konsultasi</h2>
@@ -159,8 +165,8 @@ export function AppointmentCenter({ privacyOnly = false }: { privacyOnly?: boole
           }}/>
 
           <div><h3>{appointment.psychologist.fullName}</h3><p>{indonesiaTime(appointment.scheduledStartAt)} · {appointment.sessionType}</p><small>Status janji: {appointmentStatus(appointment.status)} · Akses laporan {active ? "aktif" : "tidak aktif"}</small></div>
-          {grant && active ? <button className="wb-button secondary" type="button" disabled={pending !== ""} onClick={() => void revoke(grant)}>Cabut persetujuan laporan</button> : grant && !grant.revokedAt && !grant.expiredAt ? <span className="wb-muted">Akses laporan berakhir pada waktu yang dijadwalkan.</span> : null}
-          {grant?.revokedAt && eligible && <div className="wb-reconsent"><label><input type="checkbox" checked={Boolean(reconsentChecks[appointment.appointmentId])} disabled={pending !== ""} onChange={(event) => setReconsentChecks((current) => ({ ...current, [appointment.appointmentId]: event.target.checked }))}/>Saya setuju kembali membagikan laporan ini kepada {appointment.psychologist.fullName} untuk janji ini.</label><button className="wb-button secondary" type="button" disabled={!reconsentChecks[appointment.appointmentId] || pending !== ""} onClick={() => void reconsent(appointment)}>Berikan persetujuan baru</button></div>}
+          {grant && active ? <button className="wb-button secondary" type="button" disabled={pending !== "" || refreshing} onClick={() => void revoke(grant)}>Cabut persetujuan laporan</button> : grant && !grant.revokedAt && !grant.expiredAt ? <span className="wb-muted">Akses laporan berakhir pada waktu yang dijadwalkan.</span> : null}
+          {grant?.revokedAt && eligible && <div className="wb-reconsent"><label><input type="checkbox" checked={Boolean(reconsentChecks[appointment.appointmentId])} disabled={pending !== "" || refreshing} onChange={(event) => setReconsentChecks((current) => ({ ...current, [appointment.appointmentId]: event.target.checked }))}/>Saya setuju kembali membagikan laporan ini kepada {appointment.psychologist.fullName} untuk janji ini.</label><button className="wb-button secondary" type="button" disabled={!reconsentChecks[appointment.appointmentId] || pending !== ""} onClick={() => void reconsent(appointment)}>Berikan persetujuan baru</button></div>}
         </article>;
       })}</div> : <p className="wb-muted">Tidak ada janji pada filter ini.</p>}
     </section>}
@@ -170,12 +176,12 @@ export function AppointmentCenter({ privacyOnly = false }: { privacyOnly?: boole
       <p className="wb-muted">Izin ini berdiri sendiri dan tidak membuat atau mengubah janji konsultasi.</p>
       {optionsUnavailable ? <p role="status">Pilihan laporan atau psikolog belum dapat dimuat. Gunakan muat ulang janji; persetujuan yang sudah ada tetap dapat dicabut.</p> : context?.canBook && context.latestAssessment ? <div className="wb-standalone-form">
         <label className="wb-availability-date"><span>Psikolog penerima</span><select value={psychologistId} onChange={(event) => setPsychologistId(event.target.value)}><option value="">Pilih psikolog</option>{psychologists.map((person) => <option key={person.id} value={person.id}>{person.fullName}</option>)}</select></label>
-        <label className="wb-report-consent"><input type="checkbox" checked={standaloneConsent} disabled={pending !== ""} onChange={(event) => setStandaloneConsent(event.target.checked)}/><span>Saya setuju membagikan laporan asesmen terbaru secara mandiri kepada psikolog yang dipilih. Izin ini tidak terkait janji dan tetap berlaku sampai saya mencabutnya.</span></label>
+        <label className="wb-report-consent"><input type="checkbox" checked={standaloneConsent} disabled={pending !== "" || refreshing} onChange={(event) => setStandaloneConsent(event.target.checked)}/><span>Saya setuju membagikan laporan asesmen terbaru secara mandiri kepada psikolog yang dipilih. Izin ini tidak terkait janji dan tetap berlaku sampai saya mencabutnya.</span></label>
         <button className="wb-button" type="button" disabled={!psychologistId || !standaloneConsent || pending !== ""} onClick={() => void grantStandalone()}>{pending === "standalone" ? "Menyimpan..." : "Berikan akses mandiri"}</button>
       </div> : <p className="wb-muted">Laporan asesmen terbaru belum tersedia untuk dibagikan. Selesaikan asesmen yang tersedia; jika sudah selesai, hubungi pengelola layanan.</p>}
       <h3 style={{marginTop:24}}>Riwayat izin laporan</h3>{consents.length === 0 && <p className="wb-muted">Belum ada izin laporan yang dicatat.</p>}<div className="wb-consent-list">{consents.filter((item) => privacyOnly || item.consentType === "STANDALONE_REPORT_ACCESS").map((consent) => {
         const person = psychologists.find(({ id }) => id === consent.targetUserId);
-        return <article className="wb-consent-row" key={consent.consentId}><div><strong>{person?.fullName ?? "Psikolog"}</strong><small>{consent.consentType === "APPOINTMENT_REPORT_ACCESS" ? "Izin janji konsultasi" : "Izin mandiri"} ? {indonesiaTime(consent.grantedAt)}</small><small>Laporan {consent.reportId} · {isActive(consent) ? "Aktif" : consent.revokedAt ? "Dicabut" : "Berakhir"}</small></div>{isActive(consent) && <button className="wb-button secondary" type="button" disabled={pending !== ""} onClick={() => void revoke(consent)}>Cabut akses</button>}</article>;
+        return <article className="wb-consent-row" key={consent.consentId}><div><strong>{person?.fullName ?? "Psikolog"}</strong><small>{consent.consentType === "APPOINTMENT_REPORT_ACCESS" ? "Izin janji konsultasi" : "Izin mandiri"} ? {indonesiaTime(consent.grantedAt)}</small><small>Laporan {consent.reportId} · {isActive(consent) ? "Aktif" : consent.revokedAt ? "Dicabut" : "Berakhir"}</small></div>{isActive(consent) && <button className="wb-button secondary" type="button" disabled={pending !== "" || refreshing} onClick={() => void revoke(consent)}>Cabut akses</button>}</article>;
       })}</div>
     </section>}
   </div>;
