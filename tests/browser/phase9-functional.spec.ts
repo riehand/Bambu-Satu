@@ -14,7 +14,7 @@ test("save and continue joins autosave, announces pending, prevents duplicates a
     await gate; await route.fulfill({ json: ok({ saved: 1, revision: 1 }) });
   });
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.goto("/?view=questionnaire");
+  await page.goto("/?view=questionnaire"); await page.getByRole("button", { name: "Mulai DASS-21" }).click();
   await page.getByRole("radio").nth(1).check();
   await page.getByRole("button", next).click();
   const pending = page.getByRole("button", { name: "Menyimpan jawaban...", exact: true });
@@ -38,7 +38,7 @@ test("failed save never advances and continue retries the retained choice at the
     calls++; expect(route.request().postDataJSON().expectedRevision).toBe(0);
     return route.fulfill(calls === 1 ? { status: 503, json: { error: { message: "Connexion synthétique indisponible" } } } : { json: ok({ saved: 1, revision: 1 }) });
   });
-  await page.goto("/?view=questionnaire"); await page.getByRole("radio").nth(2).check();
+  await page.goto("/?view=questionnaire"); await page.getByRole("button", { name: "Mulai DASS-21" }).click(); await page.getByRole("radio").nth(2).check();
   await expect(page.getByRole("status")).toContainText("belum tersimpan");
   await expect(page.getByRole("radio").nth(2)).toBeChecked();
   await expect(page.locator(".wb-progress-labels")).toContainText("Pertanyaan 1 dari 21");
@@ -68,7 +68,7 @@ for (const action of ["previous", "exit"] as const) {
 
 test("reload warns about unsaved answers and failed exit stays on the question", async ({ page }) => {
   await page.route("**/answers", route => route.fulfill({ status: 503, json: { error: { message: "Layanan uji gagal" } } }));
-  await page.goto("/?view=questionnaire"); await page.getByRole("radio").first().check();
+  await page.goto("/?view=questionnaire"); await page.getByRole("button", { name: "Mulai DASS-21" }).click(); await page.getByRole("radio").first().check();
   await expect(page.getByRole("status")).toContainText("belum tersimpan");
   const warning = page.waitForEvent("dialog");
   await page.evaluate(() => { setTimeout(() => window.location.reload(), 0); });
@@ -109,7 +109,7 @@ test("start rejects a malformed acknowledgement and never navigates to an undefi
   let calls = 0;
   await page.route("**/api/assessment/sessions", route => { calls++; return route.fulfill({ json: ok({}) }); });
   await page.goto("/?view=introduction"); await page.getByRole("checkbox").check();
-  await page.getByRole("button", { name: "Mulai DASS-21" }).click();
+  await page.getByRole("button", { name: "Mulai asesmen" }).click();
   await expect(page.getByRole("alert")).toContainText("belum dapat dikonfirmasi");
   await expect(page).toHaveURL(/view=introduction/); expect(calls).toBe(1);
 });

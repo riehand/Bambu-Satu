@@ -41,3 +41,38 @@
 @media(prefers-reduced-motion:reduce){.wb-spinner{animation:none}}
 
 .wb-back-arrow { display: inline-flex; transform: rotate(180deg); }
+
+/* Phase 9 Sprint 2: instrument introductions. Colours use the shared tokens so a
+   later theme sprint can remap them; no decorative imagery or motion. */
+.wb-intro{--wb-intro-accent:var(--wb-green);--wb-intro-tint:var(--wb-mint);display:flex;flex-direction:column}
+.wb-intro-wemwbs{--wb-intro-accent:#3c6a82;--wb-intro-tint:#f1f6f9}
+.wb-intro-part{font-size:12px;font-weight:600;letter-spacing:.02em;color:var(--wb-intro-accent)}
+.wb-question-card .wb-intro h1{font-size:32px;line-height:1.25;margin:10px 0 14px}
+.wb-intro-lead{font-size:16px;line-height:1.65;color:var(--wb-ink);max-width:60ch}
+.wb-intro-done{display:inline-flex;align-items:center;gap:8px;align-self:flex-start;margin:0 0 12px!important;padding:6px 12px 6px 10px;border-radius:999px;background:var(--wb-pale);color:var(--wb-green);font-size:13px;font-weight:600}
+.wb-intro-done svg{width:16px;height:16px}
+.wb-intro-warning{margin:14px 0 0!important;padding:12px 14px;border-left:3px solid #b07a1e;background:#fbf6ec;color:#5f4614;font-size:13px;line-height:1.6}
+.wb-intro-facts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));margin:26px 0 6px;border-top:1px solid var(--wb-border);border-bottom:1px solid var(--wb-border)}
+.wb-intro-facts>div{padding:14px 16px 14px 0}
+.wb-intro-facts>div+div{padding-left:16px;border-left:1px solid var(--wb-border)}
+.wb-intro-facts dt{font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:.06em;color:var(--wb-muted)}
+.wb-intro-facts dd{margin:4px 0 0;font-size:15px;font-weight:600;color:var(--wb-ink)}
+.wb-intro-section{margin-top:22px}
+.wb-intro-section h2{font-size:14px;font-weight:600;color:var(--wb-ink);margin:0 0 6px}
+.wb-intro-section p{font-size:14px;line-height:1.7;color:var(--wb-muted)}
+.wb-intro-instructions{white-space:pre-line;padding:14px 16px;border-radius:12px;background:var(--wb-intro-tint);color:var(--wb-ink)!important}
+.wb-intro-scale{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px}
+.wb-intro-scale li{display:flex;gap:10px;align-items:baseline;padding:10px 12px;border:1px solid var(--wb-border);border-radius:10px;font-size:13px;line-height:1.45;color:var(--wb-ink)}
+.wb-intro-scale strong{min-width:1.2em;font-variant-numeric:tabular-nums;color:var(--wb-intro-accent)}
+.wb-intro-note{margin:24px 0 0!important;color:var(--wb-muted)}
+.wb-intro-actions{margin-top:24px}
+.wb-intro .wb-button:focus-visible,.wb-intro a.wb-button:focus-visible{outline:3px solid var(--wb-intro-accent);outline-offset:2px}
+@media(max-width:640px){
+  .wb-question-card .wb-intro h1{font-size:25px}
+  .wb-intro-lead{font-size:15px}
+  .wb-intro-facts{grid-template-columns:1fr}
+  .wb-intro-facts>div,.wb-intro-facts>div+div{padding:10px 0;border-left:0}
+  .wb-intro-facts>div+div{border-top:1px solid var(--wb-border)}
+  .wb-intro-actions{flex-direction:column-reverse}
+  .wb-intro-actions .wb-button{width:100%;justify-content:center}
+}

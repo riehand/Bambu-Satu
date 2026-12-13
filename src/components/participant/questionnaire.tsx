@@ -4,7 +4,8 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { Brand, Icon } from "./icons";
-import { replaceAnswer, resumeIndex, saveStatusLabel, type Answer, type QuestionItem, type SaveStatus } from "@/lib/assessment/questionnaire-state";
+import { InstrumentIntroduction } from "./instrument-introduction";
+import { firstIndexOf, initialStep, instrumentProgress, replaceAnswer, saveStatusLabel, stepAfterDass, stepBefore, type Answer, type QuestionItem, type SaveStatus, type Step } from "@/lib/assessment/questionnaire-state";
 
 export type QuestionnaireProps = {
   sessionId: string; initialRevision: number; initialAnswers: Answer[]; questions: QuestionItem[];
@@ -39,7 +40,9 @@ function SubmissionConfirmation({ pending, onCancel, onConfirm }: {
 export function Questionnaire(props: QuestionnaireProps) {
   const router = useRouter();
   const [answers, setAnswers] = useState(props.initialAnswers);
-  const [index, setIndex] = useState(() => resumeIndex(props.questions, props.initialAnswers));
+  // Answers the server has acknowledged, readable synchronously after an awaited save.
+  const acknowledged = useRef(props.initialAnswers);
+  const [step, setStep] = useState<Step>(() => initialStep(props.questions, props.initialAnswers));
   const [revision, setRevision] = useState(props.initialRevision);
   const [status, setStatus] = useState<SaveStatus>("idle");
   const [error, setError] = useState("");
@@ -55,11 +58,15 @@ export function Questionnaire(props: QuestionnaireProps) {
   const heading = useRef<HTMLHeadingElement>(null);
   const submitButton = useRef<HTMLButtonElement>(null);
   const restoreSubmitFocus = useRef(false);
-  const question = props.questions[index];
-  const review = index === props.questions.length;
+  const intro = step.kind === "intro" ? step.instrument : null;
+  const review = step.kind === "review";
+  const index = step.kind === "question" ? step.index : review ? props.questions.length : firstIndexOf(props.questions, step.instrument);
+  const question = step.kind === "question" ? props.questions[index] : undefined;
   const saved = question ? answers.find(a => a.questionId === question.id) : undefined;
   const selected = draft && question && draft.questionId === question.id ? draft.answerValue : saved?.answerValue;
-  const isDass = question?.instrument === "DASS21";
+  const isDass = intro ? intro === "DASS21" : question?.instrument === "DASS21";
+  const lastDass = !!question && isDass && props.questions[index + 1]?.instrument === "WEMWBS";
+  const dassProgress = instrumentProgress(props.questions, answers, "DASS21");
   const options = isDass ? props.dassOptions : props.wemwbsOptions;
   const dirty = status === "saving" || status === "error";
   const answeredCount = props.questions.filter(q => answers.some(a => a.questionId === q.id)).length;
@@ -73,7 +80,7 @@ export function Questionnaire(props: QuestionnaireProps) {
     window.addEventListener("beforeunload", warn);
     return () => window.removeEventListener("beforeunload", warn);
   }, [dirty, submitting]);
-  useEffect(() => { heading.current?.focus(); }, [index]);
+  useEffect(() => { heading.current?.focus(); }, [step]);
   useEffect(() => {
     // Wait until the modal is removed: the rest of the page is inert while open.
     if (!confirming && restoreSubmitFocus.current) {
@@ -105,7 +112,8 @@ export function Questionnaire(props: QuestionnaireProps) {
       }
       if (!result.success || result.data?.saved !== 1 || result.data?.revision !== revision + 1)
         throw new Error("Penyimpanan belum dapat dikonfirmasi. Muat ulang untuk memeriksa jawaban Anda.");
-      setAnswers(current => replaceAnswer(current, answer));
+      acknowledged.current = replaceAnswer(acknowledged.current, answer);
+      setAnswers(acknowledged.current);
       setRevision(result.data.revision); setStatus("saved"); setDraft(null);
       return true;
     } catch (e) {
@@ -115,22 +123,36 @@ export function Questionnaire(props: QuestionnaireProps) {
       return false;
     } finally { busy.current = false; }
   }
-  async function navigate(next: number | "exit") {
+  async function navigate(next: Step | "exit" | "after-dass") {
     if (navigating.current || submitting || conflict) return;
     navigating.current = true;
-    setIntent(next === "exit" ? "exit" : next === props.questions.length ? "review" : next > index ? "next" : "previous");
+    setIntent(next === "exit" ? "exit" : next === "after-dass" ? "next" : next.kind === "review" ? "review"
+      : next.kind === "question" && (next.index > index || (intro !== null && next.index >= index)) ? "next" : "previous");
     try {
       const persisted = saving.current ? await saving.current : draft ? await save(draft) : true;
       if (!persisted) return;
       if (next === "exit") { router.push("/participant/dashboard"); return; }
-      setIndex(next); setStatus("idle"); setError("");
-      setNotice(saved || draft ? "Jawaban tersimpan. Anda dapat melanjutkan." : "");
+      // The DASS-21 -> WEMWBS boundary is decided from acknowledged answers only.
+      const target = next === "after-dass" ? stepAfterDass(props.questions, acknowledged.current) : next;
+      const gap = next === "after-dass" && target.kind === "question" && props.questions[target.index]?.instrument === "DASS21";
+      setStep(target); setStatus("idle"); setError("");
+      setNotice(gap ? "Masih ada pertanyaan DASS-21 yang belum tersimpan. Lengkapi pertanyaan ini sebelum melanjutkan ke WEMWBS."
+        : target.kind === "question" && (saved || draft) ? "Jawaban tersimpan. Anda dapat melanjutkan." : "");
     } finally {
       navigating.current = false;
       setIntent(null);
     }
   }
-  function move(next: number) { void navigate(next); }
+  function move(next: number) { void navigate({ kind: "question", index: next }); }
+  function forward() {
+    if (lastDass) void navigate("after-dass");
+    else if (index + 1 >= props.questions.length) void navigate({ kind: "review" });
+    else move(index + 1);
+  }
+  function startInstrument(instrument: "DASS21" | "WEMWBS") {
+    // Explicit user action only; no request is made by viewing an introduction.
+    move(firstIndexOf(props.questions, instrument));
+  }
   function closeConfirmation() {
     restoreSubmitFocus.current = true;
     setConfirming(false);
@@ -166,15 +188,22 @@ export function Questionnaire(props: QuestionnaireProps) {
     <main className="wb-question-main" id="main-content">
       <div className={`wb-progress${!isDass && !review ? " wb-progress-wemwbs" : ""}`}>
         <div className="wb-progress-labels">
-          <strong>{review ? "Tinjau jawaban Anda" : isDass ? "Bagian 1 · DASS-21" : "Bagian 2 · WEMWBS"}</strong>
-          <span>{review ? `${answeredCount} dari 35 lengkap` : `Pertanyaan ${question.questionNumber} dari ${isDass ? 21 : 14}`}</span>
+          <strong>{review ? "Tinjau jawaban Anda" : isDass ? "Bagian 1 dari 2 · DASS-21" : "Bagian 2 dari 2 · WEMWBS"}</strong>
+          <span>{review ? `${answeredCount} dari 35 lengkap` : intro ? "Pengantar" : `Pertanyaan ${question!.questionNumber} dari ${isDass ? 21 : 14}`}</span>
         </div>
         <progress value={answeredCount} max={35} aria-label={`${answeredCount} dari 35 jawaban tersimpan`}/>
         <div className="wb-progress-summary"><p>{answeredCount} dari 35 jawaban tersimpan</p>
           <p>DASS-21 {instrumentCounts[0]}/21 · WEMWBS {instrumentCounts[1]}/14</p></div>
       </div>
       <section className="wb-question-card">
-        {review ? <>
+        {intro ? <InstrumentIntroduction instrument={intro} headingRef={heading} disabled={!!intent || conflict}
+          questionCount={props.questions.filter(q => q.instrument === intro).length}
+          instructions={intro === "DASS21" ? props.dassInstructions : props.wemwbsInstructions}
+          options={intro === "DASS21" ? props.dassOptions : props.wemwbsOptions}
+          dassComplete={dassProgress.complete} dassMissing={dassProgress.total - dassProgress.saved}
+          onStart={() => startInstrument(intro)}
+          onBack={intro === "WEMWBS" ? () => move(firstIndexOf(props.questions, "WEMWBS") - 1) : undefined}/>
+        : review ? <>
           <span className="wb-eyebrow">Satu langkah lagi</span>
           <h1 ref={heading} tabIndex={-1}>Siap menyelesaikan check-in?</h1>
           <p>Periksa pilihan Anda di bawah. Pilih pertanyaan untuk mengubah jawaban sebelum mengirim.</p>
@@ -201,12 +230,12 @@ export function Questionnaire(props: QuestionnaireProps) {
         </> : <>
           <p className="wb-timeframe">{isDass ? "Ingat kembali seminggu terakhir…" : "Ingat kembali dua minggu terakhir…"}</p>
           <fieldset disabled={status === "saving" || !!intent || conflict}>
-            <legend><h1 ref={heading} tabIndex={-1}>{question.questionText}</h1></legend>
+            <legend><h1 ref={heading} tabIndex={-1}>{question!.questionText}</h1></legend>
             <p className="wb-question-instruction">{isDass ? props.dassInstructions : props.wemwbsInstructions}</p>
-            <div className="wb-answers">{options.map(option => <label className="wb-answer" key={`${question.id}-${option.value}`}>
+            <div className="wb-answers">{options.map(option => <label className="wb-answer" key={`${question!.id}-${option.value}`}>
               <strong>{option.value}</strong><span>{option.label}</span>
-              <input type="radio" name={question.id} value={option.value} checked={selected === option.value}
-                onChange={() => void save({ questionId: question.id, answerValue: option.value })}/>
+              <input type="radio" name={question!.id} value={option.value} checked={selected === option.value}
+                onChange={() => void save({ questionId: question!.id, answerValue: option.value })}/>
             </label>)}</div>
           </fieldset>
           <div className="wb-save-status" role="status" aria-live="polite">
@@ -219,12 +248,12 @@ export function Questionnaire(props: QuestionnaireProps) {
               : <button className="wb-button secondary" disabled={status === "saving"} onClick={() => draft && void save(draft)}>Coba simpan lagi</button>}
           </div>}
           <div className="wb-question-actions">
-            <button className="wb-button secondary" disabled={index === 0 || !!intent || conflict} aria-busy={intent === "previous"} onClick={() => move(index - 1)}>{intent === "previous" ? <><span className="wb-spinner" aria-hidden="true"/>Menyimpan jawaban...</> : <><span className="wb-back-arrow"><Icon name="arrow"/></span>Sebelumnya</>}</button>
-            <button className="wb-button" disabled={selected === undefined || !!intent || conflict} aria-busy={intent === "next" || intent === "review"} onClick={() => move(index + 1)}>
-              {intent === "next" || intent === "review" ? <><span className="wb-spinner" aria-hidden="true"/>Menyimpan jawaban...</> : <>{index === 34 ? "Tinjau jawaban" : index === 20 ? "Lanjut ke WEMWBS" : "Simpan & lanjut"}<Icon name="arrow"/></>}
+            <button className="wb-button secondary" disabled={!!intent || conflict} aria-busy={intent === "previous"} onClick={() => void navigate(stepBefore(props.questions, index))}>{intent === "previous" ? <><span className="wb-spinner" aria-hidden="true"/>Menyimpan jawaban...</> : <><span className="wb-back-arrow"><Icon name="arrow"/></span>Sebelumnya</>}</button>
+            <button className="wb-button" disabled={selected === undefined || !!intent || conflict} aria-busy={intent === "next" || intent === "review"} onClick={forward}>
+              {intent === "next" || intent === "review" ? <><span className="wb-spinner" aria-hidden="true"/>Menyimpan jawaban...</> : <>{index === props.questions.length - 1 ? "Tinjau jawaban" : lastDass ? "Lanjut ke WEMWBS" : "Simpan & lanjut"}<Icon name="arrow"/></>}
             </button>
           </div>
-          {index !== 34 && <button className="wb-review-link" disabled={!!intent || conflict} onClick={() => move(props.questions.length)}>Tinjau semua jawaban ({answeredCount}/35)</button>}
+          {index !== props.questions.length - 1 && <button className="wb-review-link" disabled={!!intent || conflict} onClick={() => void navigate({ kind: "review" })}>Tinjau semua jawaban ({answeredCount}/35)</button>}
         </>}
       </section>
       <p className="wb-footnote">Ambil jeda kapan pun Anda perlu. Jawaban yang berhasil disimpan tetap tersedia di akun Anda. Hasil tidak dibagikan secara otomatis.</p>

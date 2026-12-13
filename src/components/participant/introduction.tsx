@@ -34,7 +34,7 @@ export function Introduction({ quota, error }: { quota: Quota | null; error: str
       {resume ? <p className="wb-muted" style={{marginTop:16}}>Anda memiliki asesmen yang belum selesai. Persetujuan pemrosesan sudah tercatat saat sesi dimulai.</p> : <label className="wb-consent"><input type="checkbox" checked={consent} onChange={e => setConsent(e.target.checked)} disabled={pending}/><span>{PROCESSING_CONSENT_TEXT}</span></label>}
       <p className="wb-footnote">Persetujuan ini tidak mencakup berbagi hasil dengan psikolog atau layanan AI eksternal.</p>
       {failure && <p className="wb-error-text" role="alert">{failure}</p>}
-      <div className="wb-actions">{resume && !unavailable ? <Link className="wb-button" href={`/participant/assessment/${resume}`}><Icon name="arrow"/>Lanjutkan asesmen</Link> : <button className="wb-button" disabled={!consent || pending || !!unavailable || !quota} onClick={begin}><Icon name="arrow"/>{pending ? "Menyiapkan asesmen…" : "Mulai DASS-21"}</button>}<Link className="wb-button secondary" href="/participant/dashboard">Nanti saja</Link></div>
+      <div className="wb-actions">{resume && !unavailable ? <Link className="wb-button" href={`/participant/assessment/${resume}`}><Icon name="arrow"/>Lanjutkan asesmen</Link> : <button className="wb-button" disabled={!consent || pending || !!unavailable || !quota} onClick={begin}><Icon name="arrow"/>{pending ? "Menyiapkan asesmen…" : "Mulai asesmen"}</button>}<Link className="wb-button secondary" href="/participant/dashboard">Nanti saja</Link></div>
     </section><EmergencyNote/>
   </>;
 }

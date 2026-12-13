@@ -22,11 +22,13 @@ async function readyReport(page: Page) {
   if (!context.latestAssessment || (!context.canBook && context.latestAssessment.reportStatus==="GENERATED")) {
     await page.goto("/participant/assessment");
     await page.getByRole("checkbox").check();
+    await page.getByRole("button",{name:"Mulai asesmen",exact:true}).click();
     await page.getByRole("button",{name:"Mulai DASS-21",exact:true}).click();
     for(let i=0;i<35;i++){
       await page.getByRole("radio").nth(i<21?1:2).check();
       await expect(page.getByRole("status")).toContainText("Jawaban tersimpan");
-      await page.getByRole("button",{name:i===20?"Lanjut ke WEMWBS":i===34?"Tinjau jawaban":"Selanjutnya",exact:true}).click();
+      await page.getByRole("button",{name:i===20?"Lanjut ke WEMWBS":i===34?"Tinjau jawaban":"Simpan & lanjut",exact:true}).click();
+      if(i===20) await page.getByRole("button",{name:"Mulai WEMWBS",exact:true}).click();
     }
     await page.getByRole("button",{name:"Kirim & lihat hasil"}).click();
     const submitted=page.waitForResponse(r=>r.url().endsWith("/submit")&&r.request().method()==="POST");

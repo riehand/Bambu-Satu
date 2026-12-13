@@ -31,7 +31,19 @@ const quota={academicPeriod:{id:fixtureId(400),name:"Periode sintetis untuk peng
   availability:state==="content-unavailable"?{code:"INSTRUMENT_CONTENT_UNAVAILABLE",message:"Materi asesmen masih dalam proses persetujuan. Silakan kembali nanti."}:null};
 const scores={depressionScore:8,depressionCategory:"NORMAL" as const,anxietyScore:10,anxietyCategory:"MODERATE" as const,stressScore:18,stressCategory:"MILD" as const,wemwbsScore:49};
 const history=[0,1,2].map(i=>({assessmentSessionId:fixtureId(300+i),completedAt:`2026-10-${23-i}T03:24:00Z`,reportId:fixtureId(800+i),scores:{...scores,wemwbsScore:49-i*3}}));
-const answers=state==="wemwbs"?set.questions.slice(0,21).map(q=>({questionId:q.id,answerValue:1})):state==="review"?set.questions.map(q=>({questionId:q.id,answerValue:1})):state==="saved"?[{questionId:set.questions[0].id,answerValue:1}]:[];
+// Synthetic answer sets for each instrument boundary (Phase 9 Sprint 2). Index = question position.
+const pick=(indexes:number[])=>indexes.map(i=>({questionId:set.questions[i].id,answerValue:1}));
+const range=(from:number,to:number)=>Array.from({length:to-from},(_,i)=>from+i);
+const boundary:Record<string,number[]>={
+  wemwbs:range(0,21), review:range(0,35), saved:[0],
+  "dass-last":range(0,20), // Q1–Q20 saved, Q21 pending
+  "dass-gap":range(0,21).filter(i=>i!==4), // 20 DASS answers, Q5 missing
+  "dass-gap-last":range(0,20).filter(i=>i!==4), // Q5 and Q21 missing
+  "wemwbs-partial":range(0,24), // DASS complete + 3 WEMWBS
+  "wemwbs-only":[21,22], // no DASS answers
+  "review-gap":range(0,35).filter(i=>i!==4), // everything except Q5
+};
+const answers=pick(boundary[state]??[]);
 const persisted=JSON.parse(sessionStorage.getItem("synthetic-answers")??"null") as typeof answers|null;
 const unavailable=state==="unavailable"?"Belum ada periode akademik aktif. Asesmen belum tersedia.":null;
 let content;
