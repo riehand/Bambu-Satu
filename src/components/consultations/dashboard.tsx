@@ -97,6 +97,8 @@ function Dashboard({ role }: { role: ConsultationRole }) {
     } finally { busy.current = false; if (mounted.current) setPending(null); }
   }
   const buttonClass = role === "PARTICIPANT" ? "wb-button secondary" : "ph-button";
+  // Refresh and chat toggles are secondary: lifecycle actions keep the primary weight.
+  const quietClass = role === "PARTICIPANT" ? "wb-button secondary" : "ph-button secondary";
   const groups = [{ history: false, title: c.upcoming }, { history: true, title: c.history }];
   function actionButton(item: ConsultationDTO, action: ConsultationAction, text: string, eligibility: Eligibility) {
     const reasonId = `${item.appointmentId}-${action}-reason`;
@@ -107,7 +109,7 @@ function Dashboard({ role }: { role: ConsultationRole }) {
     </div>;
   }
   return <section className={`${role === "PARTICIPANT" ? "wb-card" : "ph-card"} consultation-dashboard`} aria-label={c.region} aria-busy={loading || pending !== null}>
-    <div className="consultation-heading"><h2>{c.title}</h2><button type="button" className={buttonClass} disabled={loading || pending !== null} onClick={() => { setLoading(true); void load(); }}>{c.reload}</button></div>
+    <div className="consultation-heading"><h2>{c.title}</h2><button type="button" className={quietClass} disabled={loading || pending !== null} onClick={() => { setLoading(true); void load(); }}>{c.reload}</button></div>
     {data?.policyNotice && <p className="consultation-notice">{noticeText(data.policyNotice)}</p>}
     {loading && <p role="status">{c.loading}</p>}
     {pending && <p role="status">{c.saving}</p>}
@@ -132,8 +134,8 @@ function Dashboard({ role }: { role: ConsultationRole }) {
         <div className="consultation-actions">
           {actionButton(item, role === "PARTICIPANT" ? "participant-check-in" : "psychologist-check-in", c.checkIn, item.actions.checkIn)}
           {role === "PSYCHOLOGIST" && <>{actionButton(item, "start", c.start, item.actions.start)}{actionButton(item, "end", c.end, item.actions.end)}</>}
+          <div className="consultation-action"><button type="button" className={quietClass} aria-expanded={chatAppointment === item.appointmentId} onClick={() => setChatAppointment(current => current === item.appointmentId ? null : item.appointmentId)}>{chatAppointment === item.appointmentId ? c.closeChat : c.openChat}</button></div>
         </div>
-        <button type="button" className={buttonClass} aria-expanded={chatAppointment === item.appointmentId} onClick={() => setChatAppointment(current => current === item.appointmentId ? null : item.appointmentId)}>{chatAppointment === item.appointmentId ? c.closeChat : c.openChat}</button>
         {chatAppointment === item.appointmentId && <ConsultationChat appointmentId={item.appointmentId} active={item.appointmentStatus === "IN_PROGRESS" && item.effectiveStatus === "IN_PROGRESS"}/>}
       </article>)}
       {!data.items.some(item => item.history === group.history) && <p>{group.history ? c.emptyHistory : c.emptyUpcoming}</p>}

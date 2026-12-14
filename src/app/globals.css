@@ -42,3 +42,9 @@ dialog textarea { width: 100%; min-height: 100px; padding: 12px; border: 1px sol
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
 }
+
+/* Phase 9 Sprint 5: signing out is a quiet secondary action in every role's shell. */
+.wb-logout{display:inline-flex;align-items:center;justify-content:center;min-height:40px;padding:8px 16px;border:1px solid var(--wb-border);border-radius:10px;background:var(--wb-surface);color:var(--wb-green);font:inherit;font-size:14px;font-weight:600;cursor:pointer}
+.wb-logout:hover{background:var(--wb-pale)}
+.wb-logout:disabled{opacity:.7;cursor:wait}
+.wb-logout:focus-visible{outline:3px solid var(--wb-focus);outline-offset:2px}

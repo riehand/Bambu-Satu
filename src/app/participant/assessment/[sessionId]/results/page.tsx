@@ -60,16 +60,15 @@ async function ResultsPageContent({
         reportId={session.report.id}
         scores={session.score}
         history={history}
-      />
-
-      <div className="mt-6">
+        followUp={
           <ChatbotConsentConnected
             sessionId={session.id}
             reportId={session.report.id}
             sharingEnabled={chatbotSharingEnabled()}
             notice={chatbotApprovedNotice()}
           />
-      </div>
+        }
+      />
     </>
   );
 }

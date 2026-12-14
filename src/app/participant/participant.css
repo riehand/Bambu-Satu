@@ -82,3 +82,65 @@
 @media(max-width:540px){.wb-header-end{width:100%;justify-content:space-between;flex-wrap:wrap;gap:8px}.wb-header-end .wb-profile{width:auto;padding-left:0;margin-top:0}}
 
 .wb-question-tools{display:flex;align-items:center;gap:12px;flex-wrap:wrap;justify-content:flex-end}.wb-translation-inline{font-size:13px;color:var(--wb-muted);margin:0 0 8px}
+
+/* Phase 9 Sprint 5: chatbot consent panel. An optional follow-up after the findings;
+   every disclosure stays visible before the consent controls. Tokens only. */
+.wb-chatbot{display:grid;gap:16px}
+.wb-chatbot-head{display:flex;justify-content:space-between;align-items:flex-start;gap:12px 20px;flex-wrap:wrap}
+.wb-chatbot-head .wb-eyebrow{margin-bottom:6px}
+.wb-chatbot-head h2{font-size:18px;line-height:1.35}
+.wb-chatbot-state{display:grid;justify-items:end;gap:6px}
+.wb-consent-status{display:inline-flex;align-items:center;gap:8px;padding:6px 12px;border:1px solid var(--wb-border);border-radius:999px;background:var(--wb-surface-sunken);color:var(--wb-ink);font-size:13px;line-height:1.4}
+.wb-consent-status>span{width:8px;height:8px;border-radius:50%;background:var(--wb-subtle);flex-shrink:0}
+.wb-consent-status[data-status="ACTIVE"]{border-color:var(--wb-accent-border);background:var(--wb-success-bg);color:var(--wb-success-ink)}
+.wb-consent-status[data-status="ACTIVE"]>span{background:var(--wb-green)}
+.wb-consent-status[data-status="UNAVAILABLE"]{border-color:var(--wb-warning-border);background:var(--wb-warning-bg);color:var(--wb-warning-ink)}
+.wb-consent-status[data-status="UNAVAILABLE"]>span{background:var(--wb-warning-border)}
+.wb-chatbot-expiry{color:var(--wb-muted);font-size:12px}
+.wb-chatbot-note{padding:10px 12px;border-left:3px solid var(--wb-info);background:var(--wb-surface-sunken);color:var(--wb-ink);font-size:13px;line-height:1.6}
+.wb-chatbot-disclosure{display:grid;gap:8px;max-width:72ch}
+.wb-chatbot-disclosure p,.wb-chatbot-separate{color:var(--wb-ink);font-size:14px;line-height:1.65}
+.wb-chatbot-separate{max-width:72ch;color:var(--wb-muted)}
+.wb-chatbot-terms{display:grid;margin:0;border-top:1px solid var(--wb-border)}
+.wb-chatbot-terms>div{display:grid;grid-template-columns:minmax(150px,220px) minmax(0,1fr);gap:4px 20px;padding:10px 0;border-bottom:1px solid var(--wb-border);font-size:13px;line-height:1.55}
+.wb-chatbot-terms dt{color:var(--wb-muted)}
+.wb-chatbot-terms dd{margin:0;color:var(--wb-ink);overflow-wrap:anywhere}
+.wb-chatbot-disabled{padding:12px 14px;border:1px solid var(--wb-warning-border);border-radius:10px;background:var(--wb-warning-bg);color:var(--wb-warning-ink);font-size:13px;line-height:1.6}
+.wb-chatbot-action{display:grid;justify-items:start;gap:14px;padding:16px;border:1px solid var(--wb-border);border-radius:12px;background:var(--wb-surface-sunken)}
+.wb-chatbot-action label{display:flex;align-items:flex-start;gap:10px;color:var(--wb-ink);font-size:14px;line-height:1.55;cursor:pointer}
+.wb-chatbot-action input{width:18px;height:18px;margin-top:2px;flex-shrink:0;accent-color:var(--wb-green)}
+.wb-chatbot-foot{display:flex;align-items:center;flex-wrap:wrap;gap:12px 20px}
+.wb-link-button{padding:4px 0;border:0;background:none;color:var(--wb-green);font:inherit;font-size:13px;font-weight:600;text-decoration:underline;text-underline-offset:3px;cursor:pointer}
+.wb-link-button:disabled{color:var(--wb-disabled-ink);cursor:not-allowed}
+.wb-link-button:focus-visible,.wb-chatbot-action input:focus-visible{outline:3px solid var(--wb-focus);outline-offset:2px;border-radius:4px}
+@media(max-width:640px){.wb-chatbot-state{justify-items:start}.wb-chatbot-terms>div{grid-template-columns:1fr}.wb-chatbot-action .wb-button{width:100%}}
+
+/* Phase 9 Sprint 5: results heading and secondary next-step links. */
+.wb-results-heading .wb-eyebrow{margin-bottom:8px}
+.wb-text-links{display:flex;flex-wrap:wrap;gap:8px 20px;margin-top:14px;font-size:13px}
+.wb-text-links a{color:var(--wb-green);font-weight:600;text-decoration:underline;text-underline-offset:3px}
+.wb-text-links a:focus-visible{outline:3px solid var(--wb-focus);outline-offset:2px;border-radius:4px}
+
+/* Phase 9 Sprint 5: appointment rows lead with who and when; details and lifecycle actions follow. */
+.wb-appointment-center>.wb-button{justify-self:start}
+.wb-appointment-row{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:start;gap:12px 18px}
+.wb-appointment-main{min-width:0;overflow-wrap:anywhere}
+.wb-appointment-row>.wb-reconsent,.wb-appointment-tools{grid-column:1/-1}
+.wb-appointment-tools{display:flex;flex-wrap:wrap;align-items:flex-start;gap:12px;padding-top:12px;border-top:1px solid var(--wb-border)}
+.wb-appointment-tools>div{min-width:0}
+.wb-appointment-tools p{color:var(--wb-muted)}
+@media(max-width:640px){.wb-appointment-row{grid-template-columns:minmax(0,1fr)}.wb-appointment-tools{display:grid}}
+
+/* Phase 9 Sprint 5: a nav item's status note sits under its label instead of beside it. */
+.wb-sidebar nav>a:has(small){flex-wrap:wrap;row-gap:0;align-content:center}
+.wb-sidebar nav>a small{flex-basis:100%;line-height:1.3}
+
+/* Phase 9 Sprint 5: the review is one divided list instead of 35 separate boxes. */
+.wb-review-list{gap:0;border:1px solid var(--wb-border);border-radius:12px;overflow:hidden}
+.wb-review-list button{width:100%;border:0;border-radius:0;border-bottom:1px solid var(--wb-border);padding:12px 14px}
+.wb-review-list>:last-child button,.wb-review-list>button:last-child{border-bottom:0}
+.wb-review-list button:focus-visible{outline:3px solid var(--wb-focus);outline-offset:-3px}
+
+/* Phase 9 Sprint 5: question statements read as text, not as page titles. */
+.wb-question-card h1{font-size:26px;line-height:1.4}
+@media(max-width:540px){.wb-question-card h1{font-size:21px;line-height:1.45;margin:14px 0}}

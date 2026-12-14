@@ -22,7 +22,7 @@ export function LogoutButton() {
     }
   }
   return <div className="mt-6">
-    <button type="button" disabled={pending} onClick={logout} className="rounded-lg bg-wb-primary px-4 py-2 text-wb-on-primary hover:bg-wb-primary-hover disabled:opacity-70">{pending ? t.common.logout.pending : t.common.logout.action}</button>
+    <button type="button" disabled={pending} onClick={logout} className="wb-logout">{pending ? t.common.logout.pending : t.common.logout.action}</button>
     {error && <p role="alert" className="mt-2 text-sm text-wb-danger">{t.common.logout.failed}</p>}
   </div>;
 }

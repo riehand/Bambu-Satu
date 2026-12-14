@@ -37,3 +37,13 @@
 .ph-notice a{color:var(--wb-green);font-weight:600;text-decoration:underline;text-underline-offset:3px}
 @media(max-width:640px){.ph-profile-fields{grid-template-columns:1fr}.ph-account dl{grid-template-columns:1fr}.ph-profile-alert{flex-direction:column;align-items:stretch}}
 .ph-field-meta{display:flex;justify-content:space-between;align-items:baseline;gap:12px}.ph-field-meta .ph-field-count{flex-shrink:0}
+
+/* Phase 9 Sprint 5: appointment rows lead with participant, status and time; tools follow. */
+.ph-appointment{display:grid;grid-template-columns:minmax(0,1fr);justify-content:stretch;gap:12px}
+.ph-appointment-main{min-width:0;overflow-wrap:anywhere}
+.ph-appointment-title{display:flex;align-items:center;justify-content:space-between;gap:8px 12px;flex-wrap:wrap}
+.ph-chip{border-radius:20px;background:var(--wb-pale);padding:4px 9px;color:var(--wb-green);font-size:11px;font-weight:600;white-space:nowrap}
+.ph-appointment-tools{display:flex;flex-wrap:wrap;align-items:flex-start;gap:12px;padding-top:12px;border-top:1px solid var(--wb-border)}
+.ph-appointment-tools>div{min-width:0}
+.ph-reload{justify-self:start;width:auto;margin:4px 0 12px}
+@media(max-width:640px){.ph-appointment-tools{display:grid}.ph-reload{width:100%}}

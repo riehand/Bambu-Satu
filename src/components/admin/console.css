@@ -39,3 +39,10 @@
 
 /* Phase 9 Sprint 4: preference controls in the admin header. */
 .admin-header{justify-content:flex-start}.admin-header>span{margin-left:auto}
+
+/* Phase 9 Sprint 5: denser KPI tiles; numbers stay prominent without oversized cards. */
+.admin-kpis{grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:12px}
+.admin-kpis>div{padding:14px 16px}
+.admin-kpis dt{font-size:13px;color:var(--wb-muted)}
+.admin-kpis dd{font-size:1.6rem;margin-top:4px}
+@media(max-width:600px){.admin-kpis{grid-template-columns:1fr 1fr;gap:8px}.admin-kpis>div{padding:10px 12px}.admin-kpis dd{font-size:1.35rem}}

@@ -1,16 +1,17 @@
 # Phase 9 — Agent Handover
 
-Last checkpoint: 14 December 2026: Sprint 4 stages A, B and C are complete locally and validated (uncommitted). Full report: `docs/PHASE9-SPRINT4-I18N-THEMING.md`.
+Last checkpoint: 14 December 2026: Sprint 4 committed as `60f5b6a`. Sprint 5 (P9-07) is implemented and validated locally, uncommitted, on `feat/phase9-sprint5-uiux-refinement`. Reports: `docs/PHASE9-SPRINT4-I18N-THEMING.md`, `docs/PHASE9-SPRINT5-UIUX-REFINEMENT.md`.
 
 ## Repository state
 
-- Branch: `feat/phase9-sprint4-i18n-theming` (from `894815e`)
+- Branch: `feat/phase9-sprint5-uiux-refinement` (from `60f5b6a`); Sprint 4 branch `feat/phase9-sprint4-i18n-theming` holds `60f5b6a`.
 - Commits (local only, nothing pushed/merged/deployed):
+  - `60f5b6a` feat(phase9): add Indonesian/English language and light/dark theme preferences (Sprint 4)
   - `894815e` feat(phase9): separate psychologist profile and improve directory navigation (Sprint 3)
   - `d10873a` feat(phase9): add dedicated assessment instrument introductions (Sprint 2)
   - `ee4f97b` feat(phase9): improve functional stability and interaction feedback (Sprint 1)
   - base `d2e78e4` (main merge)
-- Sprint 4 changes are **uncommitted**. Only the Sprint 3 checkpoint commit was authorised.
+- Sprint 5 changes are **uncommitted**. Committing Sprint 5 needs explicit owner approval.
 
 ## Completed
 
@@ -38,11 +39,20 @@ Last checkpoint: 14 December 2026: Sprint 4 stages A, B and C are complete local
 
 Vitest 911/911; browser 233/233 (after the review fixes, §13 of the Sprint 4 doc); `build:vercel` pass; tsc pass; ESLint 0 problems; `git diff --check` pass. Screenshots: `test-results/phase9-sprint4/` (73 PNGs). Hosted acceptance not tested.
 
+## Sprint 5 (P9-07) summary
+
+- Audit and fixes: `docs/PHASE9-SPRINT5-UIUX-REFINEMENT.md` §3 (A1–A13). Key files: `chatbot-consent-connected.tsx` (redesigned panel), `results.tsx` (`followUp` slot; the results page passes the consent panel there, before history), `appointment-center.tsx` / `psychologist/appointment-list.tsx` (row structure, localized session labels), `appointments/actions.tsx` (Decline secondary), `consultations/dashboard.tsx` (`quietClass`), `logout-button.tsx` (`wb-logout` in `globals.css`), CSS appended at the end of `participant.css`, `psychologist.css`, `console.css`.
+- New catalog keys: `participant.chatbot.optional|termsTitle|durationLabel|durationValue` (replaced `region` and `duration`); `services.actions.lifecycleUnavailable` reworded.
+- Harness (test-only): `globals.css` is now loaded for every view and `public/` is served. Results view accepts `&consent=approved-synthetic`.
+- Tests: `tests/browser/phase9-sprint5-uiux.spec.ts` (36), opt-in capture `phase9-sprint5-capture.spec.ts` (`SPRINT5_SHOTS`, `SPRINT5_COMBOS`, `SPRINT5_WIDTHS`, `SPRINT5_VIEWS`), fixtures `tests/browser/fixtures/sprint5.ts`. Playwright clears `test-results/` on every run; durable screenshots are in `docs/phase9-sprint5/{before,after}/`.
+- Real runtime: an isolated production build (copy under `.tmp/`, no `.env`, dummy unreachable endpoints) verified the public and auth routes (see report §8). **Never read `.env` files**; take variable names from code.
+- Results (sequential): Vitest 911/911; browser 269 passed, 24 skipped (opt-in capture); `build:vercel` pass; tsc pass; ESLint 0; `git diff --check` pass.
+
 ## Next actions
 
-1. Owner review and commit of Sprint 4. Do not commit, push, merge or deploy without explicit approval.
-2. Institutional review of the English copy listed in the Sprint 4 doc §7. Never translate instrument items, options or instructions, the processing consent or the chatbot consent statement.
-3. Sprint 5 (P9-07) only after approval; reuse tokens and catalogs.
+1. Owner review and commit of Sprint 5. Do not commit, push, merge or deploy without explicit approval.
+2. Institutional review of the English copy: Sprint 5 report §6 checklist. Never translate instrument items, options or instructions, the processing consent or the chatbot consent statement.
+3. Sprint 6 only after approval: the acceptance checklist is in the Sprint 5 report §12. Start with authenticated real-runtime verification using local fixtures.
 
 ## Constraints to keep
 

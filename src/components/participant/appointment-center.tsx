@@ -31,6 +31,7 @@ export function AppointmentCenter({ privacyOnly = false }: { privacyOnly?: boole
   const c = t.booking.center;
   const appointmentStatus = useAppointmentStatus();
   const scheduleTime = (value: string) => formatDate(value, locale, { dateStyle: "full", timeStyle: "short" });
+  const sessionLabel = (type: string) => (t.psychologist.availability.sessions as Record<string, string>)[type] ?? type;
   const mutation = useRef(false);
   const [appointments, setAppointments] = useState<Appointment[]>([]);
   const [consents, setConsents] = useState<Consent[]>([]);
@@ -160,23 +161,26 @@ export function AppointmentCenter({ privacyOnly = false }: { privacyOnly?: boole
     {!privacyOnly && <section className="wb-card">
       <h2>{c.title}</h2>
       <AppointmentPolicyNotice/>{controls}
-      <p><Link href="/participant/psychologists">{c.find}</Link> · <Link href="/participant/privacy">{c.manage}</Link></p>
+      <p className="wb-text-links"><Link href="/participant/psychologists">{c.find}</Link><Link href="/participant/privacy">{c.manage}</Link></p>
       {visible.length ? <div className="wb-appointment-list">{visible.map((appointment) => {
         const grants = consents.filter((item) => item.appointmentId === appointment.appointmentId && item.consentType === "APPOINTMENT_REPORT_ACCESS");
         const grant = grants.find(item => item.active) ?? grants[0];
         const active = grant ? isActive(grant) : false;
         const eligible = appointment.canReconsent;
+        // Who and when come first; the report-access control sits beside it and the
+        // detail and lifecycle actions follow underneath.
         return <article className="wb-appointment-row" key={appointment.appointmentId} data-appointment-id={appointment.appointmentId}>
-          <AppointmentDetails key={`${appointment.appointmentId}:${appointment.status}`} appointmentId={appointment.appointmentId}/>
-          <AppointmentActions item={appointment} role="PARTICIPANT" psychologistId={appointment.psychologist.id} onUpdated={next => {
-            setMessage(t => t.booking.center.saved);
-            setAppointments(current => current.map(row => row.appointmentId === next.appointmentId ? { ...row, ...next } : row));
-            if (["CANCELLED", "REJECTED"].includes(next.status)) setConsents(current => current.map(row => row.appointmentId === next.appointmentId ? { ...row, active: false, expiredAt: row.expiredAt ?? next.cancelledAt ?? null } : row));
-          }}/>
-
-          <div><h3>{appointment.psychologist.fullName}</h3><p>{scheduleTime(appointment.scheduledStartAt)} · {appointment.sessionType}</p><small>{c.appointmentStatus}: {appointmentStatus(appointment.status)} · {c.reportAccess} {active ? c.active : c.inactive}</small></div>
+          <div className="wb-appointment-main"><h3>{appointment.psychologist.fullName}</h3><p>{scheduleTime(appointment.scheduledStartAt)} · {sessionLabel(appointment.sessionType)}</p><small>{c.appointmentStatus}: {appointmentStatus(appointment.status)} · {c.reportAccess} {active ? c.active : c.inactive}</small></div>
           {grant && active ? <button className="wb-button secondary" type="button" disabled={pending !== "" || refreshing} onClick={() => void revoke(grant)}>{c.revoke}</button> : grant && !grant.revokedAt && !grant.expiredAt ? <span className="wb-muted">{c.scheduledEnd}</span> : null}
           {grant?.revokedAt && eligible && <div className="wb-reconsent"><label><input type="checkbox" checked={Boolean(reconsentChecks[appointment.appointmentId])} disabled={pending !== "" || refreshing} onChange={(event) => setReconsentChecks((current) => ({ ...current, [appointment.appointmentId]: event.target.checked }))}/>{c.reconsent(appointment.psychologist.fullName)}</label><button className="wb-button secondary" type="button" disabled={!reconsentChecks[appointment.appointmentId] || pending !== ""} onClick={() => void reconsent(appointment)}>{c.reconsentAction}</button></div>}
+          <div className="wb-appointment-tools">
+            <AppointmentDetails key={`${appointment.appointmentId}:${appointment.status}`} appointmentId={appointment.appointmentId}/>
+            <AppointmentActions item={appointment} role="PARTICIPANT" psychologistId={appointment.psychologist.id} onUpdated={next => {
+              setMessage(t => t.booking.center.saved);
+              setAppointments(current => current.map(row => row.appointmentId === next.appointmentId ? { ...row, ...next } : row));
+              if (["CANCELLED", "REJECTED"].includes(next.status)) setConsents(current => current.map(row => row.appointmentId === next.appointmentId ? { ...row, active: false, expiredAt: row.expiredAt ?? next.cancelledAt ?? null } : row));
+            }}/>
+          </div>
         </article>;
       })}</div> : <p className="wb-muted">{c.empty}</p>}
     </section>}

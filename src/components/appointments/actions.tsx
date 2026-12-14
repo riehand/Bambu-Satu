@@ -46,7 +46,7 @@ export function AppointmentActions({ item, role, psychologistId, onUpdated }: { 
   {item.canCancel === undefined && <p className="wb-muted">{a.lifecycleUnavailable}</p>}
   <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
    {role === "PSYCHOLOGIST" && item.canAccept && <button className="ph-button" disabled={pending} onClick={() => open("ACCEPT")}>{a.accept}</button>}
-   {role === "PSYCHOLOGIST" && item.canReject && <button className="ph-button" disabled={pending} onClick={() => open("REJECT")}>{a.reject}</button>}
+   {role === "PSYCHOLOGIST" && item.canReject && <button className="ph-button secondary" disabled={pending} onClick={() => open("REJECT")}>{a.reject}</button>}
    {item.canCancel && <button className="wb-button secondary ph-button" disabled={pending} onClick={() => open("CANCEL")}>{a.cancel}</button>}
    {role === "PARTICIPANT" && item.canCancel && <button className="wb-button secondary" disabled={pending} onClick={() => open("RESCHEDULE")}>{a.reschedule}</button>}
   </div>

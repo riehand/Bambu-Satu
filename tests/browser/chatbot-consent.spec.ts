@@ -67,7 +67,10 @@ test("latest consent supports grant and exact revoke without manual reference", 
   await expect(page.getByRole("status"))
     .toContainText("Belum diberikan");
 
-  await expect(page.getByText(/Durasi izin baru: 30 hari/))
+  // Duration is shown as a labelled term: label and value are both checked.
+  await expect(page.getByText("Durasi izin baru", { exact: true }))
+    .toBeVisible();
+  await expect(page.getByText("30 hari sejak pemberian izin.", { exact: true }))
     .toBeVisible();
 
   await expect(page.getByText(/asesmen terbaru yang masih memiliki izin aktif/))

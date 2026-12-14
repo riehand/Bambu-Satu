@@ -35,6 +35,7 @@ import "@/app/participant/participant.css";
 import "@/app/psychologist/psychologist.css";
 import "./reset.css";
 const query=new URLSearchParams(location.search), view=query.get("view")??"dashboard", state=query.get("state")??"empty";
+const syntheticChatbotNotice={policyVersion:"chatbot-assessment-sharing-v1",approvalReference:"LOCAL SYNTHETIC FIXTURE ONLY",recipient:"Synthetic test recipient",processingScope:"Synthetic test only",durationSeconds:2592000,retention:"Synthetic notice, not approval",withdrawal:"Per assessment"} as const;
 const set=syntheticQuestionSet();
 const quota={academicPeriod:{id:fixtureId(400),name:"Periode sintetis untuk pengujian"},limit:3,
   completed:state==="exhausted"?3:state==="populated"?2:0,remaining:state==="exhausted"?0:state==="populated"?1:3,
@@ -69,7 +70,10 @@ const directoryState=parseDirectoryState(new URLSearchParams(location.search));
 const directoryFixture=query.get("fixture");
 // Phase 9 Sprint 4: public, auth and full admin pages. Tailwind (globals.css) loads only for these views.
 const standalone=["landing","help","public-privacy","login","register"].includes(view);
-if(standalone) await Promise.all([import("@/app/globals.css"),import("@/app/landing.css"),import("@/app/auth/auth.css")]);
+// Phase 9 Sprint 5: the root layout loads globals.css (Tailwind and base styles) for every
+// route, so the harness does too; landing and auth styles stay limited to their pages.
+await import("@/app/globals.css");
+if(standalone) await Promise.all([import("@/app/landing.css"),import("@/app/auth/auth.css")]);
 let content;
 if(directoryPath){
   const matching=syntheticPsychologists.filter(p=>(!directoryState.focus||p.areasOfFocus.includes(directoryState.focus))&&(!directoryState.language||p.languages.includes(directoryState.language)));
@@ -94,7 +98,7 @@ else if(view==="register") content=<RegisterPage/>;
 else if(view==="admin-full") content=<><AdminHeader fullName="Admin Uji Sintetis"/><AdminConsole today="2030-01-31" from="2030-01-01"/></>;
 else if(view==="psychologist-dashboard") content=<PsychologistDashboardView fullName="Psikolog Uji Sintetis" today="2030-01-01"/>;
 else if(view==="back-navigation") content=<main><BackLink target="home"/><BackLink target="login"/><BackLink target="participant"/><BackLink target="history"/><BackLink target="directory"/><BackLink target="psychologist"/></main>;
-else if(view==="chatbot-consent") content=<ChatbotConsentConnected sessionId={fixtureId(300)} reportId={fixtureId(800)} sharingEnabled={state==="approved-synthetic"} notice={state==="approved-synthetic"?{policyVersion:"chatbot-assessment-sharing-v1",approvalReference:"LOCAL SYNTHETIC FIXTURE ONLY",recipient:"Synthetic test recipient",processingScope:"Synthetic test only",durationSeconds:2592000,retention:"Synthetic notice, not approval",withdrawal:"Per assessment"}:null}/>;
+else if(view==="chatbot-consent") content=<ChatbotConsentConnected sessionId={fixtureId(300)} reportId={fixtureId(800)} sharingEnabled={state==="approved-synthetic"} notice={state==="approved-synthetic"?syntheticChatbotNotice:null}/>;
 else if(view==="request-recovery") content=<RequestRecovery/>;
 else if(view==="loading") content=<Loading/>;
 else if(view==="admin") content=<AdminConsole today="2030-01-31" from="2030-01-01"/>;
@@ -107,7 +111,8 @@ else if(view==="privacy") content=<AppointmentCenter privacyOnly/>;
 else if(view==="availability-editor") content=<PsychologistAvailabilityEditor today={query.get("today")??"2030-01-01"}/>;
 else if(view==="introduction") content=<Introduction quota={unavailable?null:quota} error={unavailable}/>;
 else if(view==="questionnaire") content=<Questionnaire sessionId={fixtureId(300)} initialRevision={Number(sessionStorage.getItem("synthetic-revision")??0)} initialAnswers={persisted??answers} questions={set.questions} dassInstructions={set.dassInstructions} wemwbsInstructions={set.wemwbsInstructions} dassOptions={set.dassOptions as {value:number;label:string}[]} wemwbsOptions={set.wemwbsOptions as {value:number;label:string}[]}/>;
-else if(view==="results") content=<ResultsView sessionId={fixtureId(300)} completedAt="2026-10-23T03:24:00Z" reportId={fixtureId(800)} scores={scores} history={history}/>;
+// Phase 9 Sprint 5: the results page with the chatbot consent panel in its real place.
+else if(view==="results") content=<ResultsView sessionId={fixtureId(300)} completedAt="2026-10-23T03:24:00Z" reportId={fixtureId(800)} scores={scores} history={history} followUp={query.get("consent")?<ChatbotConsentConnected sessionId={fixtureId(300)} reportId={fixtureId(800)} sharingEnabled={query.get("consent")==="approved-synthetic"} notice={query.get("consent")==="approved-synthetic"?syntheticChatbotNotice:null}/>:undefined}/>;
 else if(view==="history") content=<HistoryList history={state==="populated"?history:[]}/>;
 else content=<DashboardView fullName="Peserta Uji Sintetis" quota={unavailable?null:quota} quotaError={unavailable} history={state==="populated"?history:[]} historyError={null}/>;
 // Phase 9 Sprint 4: the same validated preference cookies the server reads.
