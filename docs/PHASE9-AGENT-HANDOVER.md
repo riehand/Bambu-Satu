@@ -1,17 +1,18 @@
 # Phase 9 — Agent Handover
 
-Last checkpoint: 14 December 2026: Sprint 4 committed as `60f5b6a`. Sprint 5 (P9-07) is implemented and validated locally, uncommitted, on `feat/phase9-sprint5-uiux-refinement`. Reports: `docs/PHASE9-SPRINT4-I18N-THEMING.md`, `docs/PHASE9-SPRINT5-UIUX-REFINEMENT.md`.
+Last checkpoint: 14 December 2026: Sprint 5 committed as `4462e8a`. Sprint 6 (P9-08, final acceptance and release preparation) is complete locally and uncommitted on `feat/phase9-sprint6-final-acceptance`. Reports: `docs/PHASE9-SPRINT6-FINAL-ACCEPTANCE.md` (main), `PHASE9-RELEASE-CHECKLIST.md`, `PHASE9-TRANSLATION-REVIEW.md`.
 
 ## Repository state
 
-- Branch: `feat/phase9-sprint5-uiux-refinement` (from `60f5b6a`); Sprint 4 branch `feat/phase9-sprint4-i18n-theming` holds `60f5b6a`.
+- Branch: `feat/phase9-sprint6-final-acceptance` (from `4462e8a`). Earlier sprint branches hold their own commits.
 - Commits (local only, nothing pushed/merged/deployed):
+  - `4462e8a` feat(phase9): refine UI hierarchy, chatbot consent panel and appointment rows (Sprint 5)
   - `60f5b6a` feat(phase9): add Indonesian/English language and light/dark theme preferences (Sprint 4)
   - `894815e` feat(phase9): separate psychologist profile and improve directory navigation (Sprint 3)
   - `d10873a` feat(phase9): add dedicated assessment instrument introductions (Sprint 2)
   - `ee4f97b` feat(phase9): improve functional stability and interaction feedback (Sprint 1)
   - base `d2e78e4` (main merge)
-- Sprint 5 changes are **uncommitted**. Committing Sprint 5 needs explicit owner approval.
+- Sprint 6 changes are **uncommitted**. Committing Sprint 6 needs explicit owner approval.
 
 ## Completed
 
@@ -48,11 +49,20 @@ Vitest 911/911; browser 233/233 (after the review fixes, §13 of the Sprint 4 do
 - Real runtime: an isolated production build (copy under `.tmp/`, no `.env`, dummy unreachable endpoints) verified the public and auth routes (see report §8). **Never read `.env` files**; take variable names from code.
 - Results (sequential): Vitest 911/911; browser 269 passed, 24 skipped (opt-in capture); `build:vercel` pass; tsc pass; ESLint 0; `git diff --check` pass.
 
+## Sprint 6 (P9-08) summary
+
+- Real runtime: the isolated stack (`python scripts/local-manual.py start`) needs the Docker Desktop engine running. If auth exits because it raced the database, run `start` again. Synthetic credentials are in the ignored `.tmp/phase4-sprint1|3/browser-local.json`; never print them. Acceptance scripts: `.tmp/sprint6/runtime-acceptance.mjs`, `runtime-mobile.mjs`. Stop with `stop-all`. Stop the stack **before** `build:vercel`: the website process holds the Prisma engine.
+- The local stack lacks 10 current gateways and has no Super Admin (report §4). Do not apply hosted SQL to it without approval and adaptation.
+- Defect D1 fixed: CSS Modules are not scoped by this project's Turbopack rule. Never add `*.module.css`; use prefixed global classes (guard: `tests/css-scoping-guard.test.ts`). The Vite harness cannot detect this kind of issue; check the real runtime.
+- Results: Vitest 915/915; browser 269 passed, 24 skipped (opt-in capture); build/tsc/ESLint/diff-check pass; real runtime 32/32 + 18/18.
+- Decisions: local GO; staging GO to prepare / NO-GO to execute; production NO-GO.
+
 ## Next actions
 
-1. Owner review and commit of Sprint 5. Do not commit, push, merge or deploy without explicit approval.
-2. Institutional review of the English copy: Sprint 5 report §6 checklist. Never translate instrument items, options or instructions, the processing consent or the chatbot consent statement.
-3. Sprint 6 only after approval: the acceptance checklist is in the Sprint 5 report §12. Start with authenticated real-runtime verification using local fixtures.
+1. Owner review and commit of Sprint 6. Do not commit, push, merge or deploy without explicit approval.
+2. Owner and institution: translation gates TR-1 to TR-3 (`PHASE9-TRANSLATION-REVIEW.md`), consultation policy, and the chatbot release (unchanged by Phase 9; hosted state unverified, so confirm by operator read-back before claiming it is on or off).
+3. Approve and provision staging (separate Supabase project, adapted gateways, synthetic accounts for all roles, Vercel preview with `SITE_URL` set to the stable alias), then run the staging acceptance matrix (`PHASE9-SPRINT6-FINAL-ACCEPTANCE.md` §5, the OPEN items).
+4. Production: follow `PHASE9-RELEASE-CHECKLIST.md` §4 only after explicit approval.
 
 ## Constraints to keep
 

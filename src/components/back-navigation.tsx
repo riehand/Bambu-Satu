@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { Icon } from "@/components/participant/icons";
 import { useI18n } from "@/components/preferences/preference-provider";
-import styles from "./back-navigation.module.css";
+import "./back-navigation.css";
 
 const destinations = {
   home: "/",
@@ -21,8 +21,8 @@ export function BackLink({ target, search }: { target: BackDestination; search?:
   const { t } = useI18n();
   const href = destinations[target];
   const suffix = search && SAFE_SEARCH.test(search) && !href.includes("#") ? search : "";
-  return <Link className={styles.back} href={`${href}${suffix}`}><Icon name="arrow"/>{t.common.back[target]}</Link>;
+  return <Link className="wb-back" href={`${href}${suffix}`}><Icon name="arrow"/>{t.common.back[target]}</Link>;
 }
 export function BackAction({ children, onClick, disabled = false }: { children: React.ReactNode; onClick: () => void; disabled?: boolean }) {
-  return <button className={styles.back} type="button" disabled={disabled} onClick={onClick}><Icon name="arrow"/>{children}</button>;
+  return <button className="wb-back" type="button" disabled={disabled} onClick={onClick}><Icon name="arrow"/>{children}</button>;
 }

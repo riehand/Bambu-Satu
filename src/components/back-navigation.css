@@ -1,0 +1,10 @@
+/* Global, prefixed classes: next.config.ts routes every *.css file through the Tailwind
+   loader as plain CSS, so CSS Modules are not scoped there (Phase 9 Sprint 6).
+   The doubled class plus element (specificity 0,2,1) outranks area-wide rules such as
+   `.wb-app a` (participant.css) and `.admin-console button` (console.css) whatever the
+   stylesheet load order, so back links look the same in every area. */
+:is(a,button).wb-back.wb-back{display:inline-flex;align-items:center;gap:.5rem;min-height:44px;padding:.5rem 0;margin-bottom:.75rem;color:var(--wb-green);font:inherit;font-weight:600;text-align:left;text-decoration:underline;text-underline-offset:4px;background:none;border:0;border-radius:0;cursor:pointer;max-width:100%}
+:is(a,button).wb-back.wb-back svg{transform:rotate(180deg);flex-shrink:0;width:20px;height:20px}
+:is(a,button).wb-back.wb-back:hover{text-decoration-thickness:2px}
+:is(a,button).wb-back.wb-back:focus-visible{outline:3px solid var(--wb-green);outline-offset:4px;border-radius:4px}
+:is(a,button).wb-back.wb-back:disabled{opacity:.6;cursor:wait}
