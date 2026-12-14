@@ -50,7 +50,7 @@ Psychologist accounts are created by the operator; there is no self-registration
    - A confirmed appointment can be **cancelled** before it starts, with a reason.
    - The **Upcoming / History / All** filters and **Reload appointments** keep the list current.
    - A participant's web report opens only while their report-sharing consent for you is valid. Without it, access is refused.
-5. **Ruang konsultasi** (consultation room): check in, start, chat and end a session when it is due, if the consultation policy is enabled for your deployment. Ended sessions are read-only.
+5. **Ruang konsultasi** (consultation room): check in, start, chat and end a session when it is due, if the consultation policy is enabled for your deployment. When a session ends, it stays in the consultation history, but its chat closes for both sides. No new messages can be sent, and earlier messages cannot be reopened, because access after the session awaits institutional policy.
 6. You only see your own appointments, reports and conversations.
 
 ---

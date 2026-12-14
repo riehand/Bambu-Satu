@@ -1,6 +1,6 @@
 # Phase 9 Sprint 6 — Final Acceptance and Release Preparation (P9-08)
 
-Date: 14 December 2026. Branch `feat/phase9-sprint6-final-acceptance`, cut from the Sprint 5 commit `4462e8a`. Sprint 6 changes are **uncommitted**. Nothing was pushed, merged, deployed, promoted or rolled back.
+Date: 14 December 2026. Branch `feat/phase9-sprint6-final-acceptance`, cut from the Sprint 5 commit `4462e8a`. Sprint 6 changes were committed locally as `0a008cd`. Final isolated E2E evidence is recorded separately in `PHASE9-FINAL-E2E-ACCEPTANCE.md`. Nothing was pushed, merged, deployed, promoted or rolled back.
 
 **Decision summary**
 - Local release candidate: **GO**.
@@ -18,7 +18,7 @@ Date: 14 December 2026. Branch `feat/phase9-sprint6-final-acceptance`, cut from 
 | 3 (P9-05) | `894815e` | Dedicated psychologist profile, directory navigation |
 | 4 (P9-06) | `60f5b6a` | Indonesian/English and light/dark preferences |
 | 5 (P9-07) | `4462e8a` | Final UI/UX refinement |
-| 6 (P9-08) | uncommitted | One confirmed defect fix plus release documentation |
+| 6 (P9-08) | `0a008cd` | One confirmed defect fix plus release documentation |
 
 Feature freeze was enforced. Sprint 6 adds no business feature, migration, configuration or dependency change.
 

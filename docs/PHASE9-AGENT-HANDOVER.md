@@ -1,18 +1,19 @@
 # Phase 9 — Agent Handover
 
-Last checkpoint: 14 December 2026: Sprint 5 committed as `4462e8a`. Sprint 6 (P9-08, final acceptance and release preparation) is complete locally and uncommitted on `feat/phase9-sprint6-final-acceptance`. Reports: `docs/PHASE9-SPRINT6-FINAL-ACCEPTANCE.md` (main), `PHASE9-RELEASE-CHECKLIST.md`, `PHASE9-TRANSLATION-REVIEW.md`.
+Last checkpoint: 14 December 2026. Sprint 6 is committed as `0a008cd`. The final local E2E acceptance is on `test/phase9-final-e2e-acceptance` (from `0a008cd`). The scripts and docs form the final local checkpoint `test(phase9): complete isolated end-to-end acceptance`; no app code changed. Reports: `docs/PHASE9-FINAL-E2E-ACCEPTANCE.md` (latest), `PHASE9-SPRINT6-FINAL-ACCEPTANCE.md`, `PHASE9-RELEASE-CHECKLIST.md`, `PHASE9-TRANSLATION-REVIEW.md`.
 
 ## Repository state
 
-- Branch: `feat/phase9-sprint6-final-acceptance` (from `4462e8a`). Earlier sprint branches hold their own commits.
+- Branch: `test/phase9-final-e2e-acceptance` (from `0a008cd`, on `feat/phase9-sprint6-final-acceptance`). Earlier sprint branches hold their own commits.
 - Commits (local only, nothing pushed/merged/deployed):
+  - `0a008cd` fix(phase9): scope preference and back-link styles; add release acceptance docs (Sprint 6)
   - `4462e8a` feat(phase9): refine UI hierarchy, chatbot consent panel and appointment rows (Sprint 5)
   - `60f5b6a` feat(phase9): add Indonesian/English language and light/dark theme preferences (Sprint 4)
   - `894815e` feat(phase9): separate psychologist profile and improve directory navigation (Sprint 3)
   - `d10873a` feat(phase9): add dedicated assessment instrument introductions (Sprint 2)
   - `ee4f97b` feat(phase9): improve functional stability and interaction feedback (Sprint 1)
   - base `d2e78e4` (main merge)
-- Sprint 6 changes are **uncommitted**. Committing Sprint 6 needs explicit owner approval.
+- Final E2E checkpoint: `scripts/phase9-e2e-*.mjs` (10 files), `docs/PHASE9-FINAL-E2E-ACCEPTANCE.md`, and release-document updates, including the user-guide clarification. The owner authorized the local checkpoint commit on 14 December 2026. Push, merge and deployment remain unauthorized.
 
 ## Completed
 
@@ -57,11 +58,31 @@ Vitest 911/911; browser 233/233 (after the review fixes, §13 of the Sprint 4 do
 - Results: Vitest 915/915; browser 269 passed, 24 skipped (opt-in capture); build/tsc/ESLint/diff-check pass; real runtime 32/32 + 18/18.
 - Decisions: local GO; staging GO to prepare / NO-GO to execute; production NO-GO.
 
+## Final E2E acceptance (local, synthetic) summary
+
+- Stack: `node scripts/phase9-e2e-stack.mjs create|start|website|production|stop`.
+  - Disposable containers `wb-e2e-*` on loopback, built from a copy of the Sprint 1 synthetic volume.
+  - Local mailbox for confirmation mail.
+  - The website ignores developer `.env` files (`__NEXT_PROCESSED_ENV`).
+- Gateways: `node scripts/phase9-e2e-provision.mjs gateways`.
+  - Applies the operator baseline, then *adapted* copies of the hosted SQL, written to ignored `.tmp/phase9-e2e/sql`. Hosted files are never run unchanged.
+  - Roles are assigned with `role <email> PSYCHOLOGIST|SUPERADMIN`.
+- Scripts `phase9-e2e-01` … `06`:
+  - All pass. The only INFO lines are deliberate observations.
+  - Generated credentials stay in ignored `.tmp/phase9-e2e/accounts.json`; never print them.
+  - Script 03 picks unused future dates, so it can be re-run.
+- Findings:
+  - No app defect found.
+  - After a consultation ends, both send **and read** are refused (`CHAT_CLOSED`). The user guide was corrected.
+  - No app-level security headers (recommendation; post-freeze).
+  - Authenticated production-build pages need the hosted runtime (`LOCAL_DAL_ONLY` by design).
+- Decision: GO for staging preparation; production NO-GO.
+
 ## Next actions
 
-1. Owner review and commit of Sprint 6. Do not commit, push, merge or deploy without explicit approval.
+1. Review the completed local E2E checkpoint. Local commit was authorized and completed; obtain separate approval before push, integration into main or deployment. The exact checkpoint SHA is available from `git log -1 --format=%H test/phase9-final-e2e-acceptance`.
 2. Owner and institution: translation gates TR-1 to TR-3 (`PHASE9-TRANSLATION-REVIEW.md`), consultation policy, and the chatbot release (unchanged by Phase 9; hosted state unverified, so confirm by operator read-back before claiming it is on or off).
-3. Approve and provision staging (separate Supabase project, adapted gateways, synthetic accounts for all roles, Vercel preview with `SITE_URL` set to the stable alias), then run the staging acceptance matrix (`PHASE9-SPRINT6-FINAL-ACCEPTANCE.md` §5, the OPEN items).
+3. Approve and provision staging (separate Supabase project, adapted gateways, synthetic accounts for all roles, Vercel preview with `SITE_URL` set to the stable alias), then run the staging acceptance matrix (`PHASE9-SPRINT6-FINAL-ACCEPTANCE.md` §5). Use `PHASE9-FINAL-E2E-ACCEPTANCE.md` §7 as the list of what local runs could not cover (authenticated production build, real email, hosted chatbot read-back, period activation during an in-progress assessment).
 4. Production: follow `PHASE9-RELEASE-CHECKLIST.md` §4 only after explicit approval.
 
 ## Constraints to keep
