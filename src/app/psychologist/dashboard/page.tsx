@@ -1,4 +1,5 @@
 import { Suspense } from "react";
+import { LoadingView } from "@/components/loading-view";
 import { requirePageRole } from "@/lib/auth/session";
 import { PsychologistDashboardView } from "@/components/psychologist/dashboard-view";
 import { jakartaDate } from "@/lib/psychologist/availability-config";
@@ -10,4 +11,4 @@ async function PsychologistDashboardContent() {
   return <PsychologistDashboardView fullName={profile.fullName} today={jakartaDate()}/>;
 }
 
-export default function PsychologistDashboard() { return <Suspense fallback={<p role="status">Memuat dashboard...</p>}><PsychologistDashboardContent/></Suspense>; }
+export default function PsychologistDashboard() { return <Suspense fallback={<LoadingView/>}><PsychologistDashboardContent/></Suspense>; }

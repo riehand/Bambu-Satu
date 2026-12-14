@@ -3,10 +3,14 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { LogoutButton } from "@/components/logout-button";
+import { PreferenceControls } from "@/components/preferences/preference-controls";
+import { useI18n } from "@/components/preferences/preference-provider";
 import { Brand } from "./icons";
 
 export function ParticipantShell({ fullName, userType, children }: { fullName: string; userType: string | null; children: React.ReactNode }) {
   const pathname = usePathname();
+  const { t } = useI18n();
+  const c = t.participant.shell;
   const [open, setOpen] = useState(false);
   const sidebar = useRef<HTMLElement>(null);
   const menu = useRef<HTMLButtonElement>(null);
@@ -32,25 +36,26 @@ export function ParticipantShell({ fullName, userType, children }: { fullName: s
     document.addEventListener("keydown", onKey);
     return () => { document.body.style.overflow = previousOverflow; document.removeEventListener("keydown", onKey); media.removeEventListener("change", onResize); menuButton?.focus(); };
   }, [open]);
-  const links = [{ href: "/participant/dashboard", label: "Ringkasan" }, { href: "/participant/assessment", label: "Asesmen" }, { href: "/participant/history", label: "Riwayat" }, { href: "/participant/psychologists", label: "Psikolog" }, { href: "/participant/appointments", label: "Janji konsultasi" }, { href: "/participant/privacy", label: "Persetujuan & privasi" }];
-  const active = pathname.endsWith("/results") ? "Riwayat" : links.find(l => pathname.startsWith(l.href))?.label ?? "Ringkasan";
+  // Navigation is keyed by route, so the active item does not depend on the interface language.
+  const links = [{ href: "/participant/dashboard", key: "dashboard" }, { href: "/participant/assessment", key: "assessment" }, { href: "/participant/history", key: "history" }, { href: "/participant/psychologists", key: "psychologists" }, { href: "/participant/appointments", key: "appointments" }, { href: "/participant/privacy", key: "privacy" }] as const;
+  const active = pathname.endsWith("/results") ? "history" : links.find(l => pathname.startsWith(l.href))?.key ?? "dashboard";
   const focused = /^\/participant\/assessment\/[^/]+$/.test(pathname);
   if (focused) return <div className="wb-app">{children}</div>;
   return <div className="wb-app wb-shell">
-    <a className="wb-skip" href="#main-content">Lewati ke konten</a>
-    <aside ref={sidebar} className={`wb-sidebar ${open ? "is-open" : ""}`} aria-label="Navigasi peserta">
-      <button className="wb-menu wb-button secondary" onClick={() => setOpen(false)} aria-label="Tutup menu">Tutup ×</button>
+    <a className="wb-skip" href="#main-content">{t.common.skipToContent}</a>
+    <aside ref={sidebar} className={`wb-sidebar ${open ? "is-open" : ""}`} aria-label={c.navLabel}>
+      <button className="wb-menu wb-button secondary" onClick={() => setOpen(false)} aria-label={c.closeMenu}>{c.close} ×</button>
       <Link href="/participant/dashboard" onClick={() => setOpen(false)}><Brand /></Link>
-      <p className="wb-nav-label">KESEJAHTERAAN KAMPUS</p>
-      <nav>{links.map(link => <Link key={link.href} href={link.href} aria-current={active === link.label ? "page" : undefined} onClick={() => setOpen(false)}>{link.label}</Link>)}
-        <Link href="/participant/privacy#ai" onClick={() => setOpen(false)}>Pendamping AI<small>Belum diaktifkan</small></Link><Link href="/help" onClick={() => setOpen(false)}>Bantuan</Link>
+      <p className="wb-nav-label">{c.section}</p>
+      <nav>{links.map(link => <Link key={link.href} href={link.href} aria-current={active === link.key ? "page" : undefined} onClick={() => setOpen(false)}>{c.nav[link.key]}</Link>)}
+        <Link href="/participant/privacy#ai" onClick={() => setOpen(false)}>{c.ai}<small>{c.aiStatus}</small></Link><Link href="/help" onClick={() => setOpen(false)}>{c.help}</Link>
       </nav>
-      <p className="wb-sidebar-note">Ruang untuk merawat diri.<br/><br/>Untuk mahasiswa dan dosen<br/>Telkom University.</p>
+      <p className="wb-sidebar-note">{c.note[0]}<br/><br/>{c.note[1]}<br/>{c.note[2]}</p>
       <LogoutButton />
     </aside>
-    {open && <button className="wb-backdrop" aria-label="Tutup navigasi" onClick={() => setOpen(false)} />}
+    {open && <button className="wb-backdrop" aria-label={c.closeNav} onClick={() => setOpen(false)} />}
     <div className="wb-main-wrap" inert={open}>
-      <header className="wb-header"><button ref={menu} className="wb-menu wb-button secondary" aria-expanded={open} aria-label="Buka navigasi" onClick={() => setOpen(!open)}>☰</button><p>Ruang wellbeing Anda <span>/</span> <strong>{active}</strong></p><div className="wb-profile"><strong>{fullName}</strong><small>{userType === "STUDENT" ? "Mahasiswa" : userType === "LECTURER" ? "Dosen" : "Peserta"} · Telkom University</small></div></header>
+      <header className="wb-header"><button ref={menu} className="wb-menu wb-button secondary" aria-expanded={open} aria-label={c.openNav} onClick={() => setOpen(!open)}>☰</button><p>{c.breadcrumb} <span>/</span> <strong>{c.nav[active]}</strong></p><div className="wb-header-end"><PreferenceControls/><div className="wb-profile"><strong>{fullName}</strong><small>{userType === "STUDENT" ? c.roles.STUDENT : userType === "LECTURER" ? c.roles.LECTURER : c.roles.other} · Telkom University</small></div></div></header>
       <main id="main-content" className="wb-main">{children}</main>
     </div>
   </div>;

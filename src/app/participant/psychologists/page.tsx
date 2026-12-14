@@ -1,4 +1,5 @@
 import { Suspense } from "react";
+import { LoadingView } from "@/components/loading-view";
 import { AuthError, requirePageRole, withApplicationDatabase } from "@/lib/auth/session";
 import { databaseTransaction, gatewayMode } from "@/lib/dal/context";
 import { redirect, unstable_rethrow } from "next/navigation";
@@ -30,4 +31,4 @@ async function PsychologistsDirectoryContent({ searchParams }: { searchParams: S
   return <PsychologistDirectoryView state={state} result={result}/>;
 }
 
-export default function PsychologistsDirectory(props: { searchParams: SearchParams }) { return <Suspense fallback={<p role="status">Memuat direktori...</p>}><PsychologistsDirectoryContent {...props}/></Suspense>; }
+export default function PsychologistsDirectory(props: { searchParams: SearchParams }) { return <Suspense fallback={<LoadingView/>}><PsychologistsDirectoryContent {...props}/></Suspense>; }

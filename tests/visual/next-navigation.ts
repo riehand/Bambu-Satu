@@ -8,3 +8,4 @@ export function useRouter() { return {
   replace: (path:string)=>{window.dispatchEvent(new CustomEvent("test-router",{detail:{action:"replace",path}}));window.history.replaceState({},"",path);},
   refresh: ()=>{window.dispatchEvent(new CustomEvent("test-router",{detail:{action:"refresh"}}));},
 }; }
+export function useSearchParams() { return new URLSearchParams(window.location.search); }

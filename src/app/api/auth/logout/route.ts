@@ -4,7 +4,7 @@ import { isSameOrigin, jsonError, privateHeaders } from "@/lib/auth/http";
 
 export async function POST(request: Request) {
   try {
-    if (!isSameOrigin(request)) return jsonError("Permintaan tidak diizinkan.", 403);
+    if (!isSameOrigin(request)) return jsonError("Permintaan tidak diizinkan.", 403, "INVALID_ORIGIN");
     const supabase = await createClient();
     // Revoke this website session only; Chatbot has its own session.
     const { error } = await supabase.auth.signOut({ scope: "local" });

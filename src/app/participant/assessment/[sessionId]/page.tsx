@@ -1,14 +1,12 @@
 import { Suspense } from "react";
 import Loading from "@/app/participant/loading";
-import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { requirePageRole } from "@/lib/auth/session";
 import { getQuestionnaire, getSession } from "@/lib/assessment/service";
 import { loadAssessmentData } from "@/lib/assessment/page-data";
 import { sessionIdSchema } from "@/lib/validations/assessment";
 import { Questionnaire } from "@/components/participant/questionnaire";
-import { Brand } from "@/components/participant/icons";
-import { DataError } from "@/components/participant/ui";
+import { QuestionnaireUnavailable } from "@/components/participant/pages";
 async function QuestionnairePageContent({ params }: { params: Promise<{ sessionId: string }> }) {
   const profile = await requirePageRole("PARTICIPANT");
   const parsed = sessionIdSchema.safeParse((await params).sessionId);
@@ -19,7 +17,7 @@ async function QuestionnairePageContent({ params }: { params: Promise<{ sessionI
     const content = await getQuestionnaire(profile.id, session.id);
     return { session, content };
   });
-  if (!loaded.data) return <><header className="wb-question-header"><Brand/><Link href="/participant/dashboard" className="wb-button secondary">Kembali</Link></header><main className="wb-question-main"><DataError message={loaded.error}/></main></>;
+  if (!loaded.data) return <QuestionnaireUnavailable message={loaded.error} code={loaded.code}/>;
   return <Questionnaire key={loaded.data.session.id} sessionId={loaded.data.session.id} initialAnswers={loaded.data.session.answers} initialRevision={loaded.data.session.revision} {...loaded.data.content}/>;
 }
 

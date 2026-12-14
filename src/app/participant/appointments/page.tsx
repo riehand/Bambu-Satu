@@ -1,11 +1,5 @@
-import { BackLink } from "@/components/back-navigation";
-import { AppointmentCenter } from "@/components/participant/appointment-center";
-import { ConsultationDashboard } from "@/components/consultations/dashboard";
+import { ParticipantAppointmentsView } from "@/components/participant/pages";
 
 export default function ParticipantAppointmentsPage() {
-  return <><BackLink target="participant"/>
-    <div className="wb-page-heading"><span className="wb-eyebrow">Konsultasi</span><h1>Janji dan persetujuan laporan</h1><p>Kelola janji konsultasi serta izin berbagi laporan secara terpisah.</p></div>
-    <ConsultationDashboard role="PARTICIPANT"/>
-    <AppointmentCenter />
-  </>;
+  return <ParticipantAppointmentsView/>;
 }

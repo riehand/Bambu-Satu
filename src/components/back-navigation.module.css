@@ -1,5 +1,5 @@
-.back{display:inline-flex;align-items:center;gap:.5rem;min-height:44px;padding:.5rem 0;margin-bottom:.75rem;color:var(--wb-green,#227b55);font:inherit;font-weight:600;text-align:left;text-decoration:underline;text-underline-offset:4px;background:none;border:0;cursor:pointer;max-width:100%}
+.back{display:inline-flex;align-items:center;gap:.5rem;min-height:44px;padding:.5rem 0;margin-bottom:.75rem;color:var(--wb-green);font:inherit;font-weight:600;text-align:left;text-decoration:underline;text-underline-offset:4px;background:none;border:0;cursor:pointer;max-width:100%}
 .back svg{transform:rotate(180deg);flex-shrink:0;width:20px;height:20px}
 .back:hover{text-decoration-thickness:2px}
-.back:focus-visible{outline:3px solid var(--wb-green,#227b55);outline-offset:4px;border-radius:4px}
+.back:focus-visible{outline:3px solid var(--wb-green);outline-offset:4px;border-radius:4px}
 .back:disabled{opacity:.6;cursor:wait}

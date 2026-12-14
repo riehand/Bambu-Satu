@@ -4,6 +4,10 @@ import { BackAction } from "@/components/back-navigation";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { consultationSessions, sessionStartsAt, type ConsultationSessionType } from "@/lib/psychologist/availability-config";
+import { useI18n } from "@/components/preferences/preference-provider";
+import { LocalizedError, apiErrorText, useLocalizedText } from "@/components/preferences/localized-text";
+import { formatCalendarDate, formatDate } from "@/lib/i18n/format";
+
 
 type PublicSlot = { availabilityId: string; date: string; sessionType: ConsultationSessionType; startTime: string; endTime: string; status: "AVAILABLE" };
 type BookingContext = {
@@ -11,11 +15,11 @@ type BookingContext = {
   canBook: boolean;
 };
 
-function dateLabel(date: string) {
-  return new Intl.DateTimeFormat("id-ID", { dateStyle: "full", timeZone: "Asia/Jakarta" }).format(new Date(`${date}T12:00:00+07:00`));
-}
 
 export function PsychologistAvailability({ psychologistId, psychologistName, today }: { psychologistId: string; psychologistName: string; today: string }) {
+  const { t, locale } = useI18n();
+  const a = t.booking.availability;
+  const dateLabel = (value: string) => formatCalendarDate(value, locale, { dateStyle: "full" });
   const [date, setDate] = useState(today);
   const [slots, setSlots] = useState<PublicSlot[]>([]);
   const [loading, setLoading] = useState(true);
@@ -27,8 +31,9 @@ export function PsychologistAvailability({ psychologistId, psychologistName, tod
   const [uncertain, setUncertain] = useState(false);
   const [note, setNote] = useState("");
   const [bookingId, setBookingId] = useState<string | null>(null);
-  const [message, setMessage] = useState("");
-  const [error, setError] = useState("");
+  // Messages are resolved at render time, so they follow a language switch.
+  const [message, setMessage] = useLocalizedText();
+  const [error, setError] = useLocalizedText();
   const [reload, setReload] = useState(0);
   const [contextReload, setContextReload] = useState(0);
   const bookingPending = useRef(false);
@@ -75,15 +80,15 @@ export function PsychologistAvailability({ psychologistId, psychologistName, tod
         }),
       });
       const result = await response.json();
-      if (!response.ok || !result.success) throw new Error(result.error?.message || "Pemesanan belum berhasil. Silakan muat ulang jadwal.");
-      if (!result.data?.appointmentId || result.data.status !== "PENDING") throw new Error("Konfirmasi server belum dapat dipastikan.");
+      if (!response.ok || !result.success) throw new LocalizedError(apiErrorText(result, response.status, t => t.booking.availability.failed, t => t.services.codes));
+      if (!result.data?.appointmentId || result.data.status !== "PENDING") throw new LocalizedError(t => t.booking.availability.unconfirmed);
       setSlots((current) => current.filter(({ availabilityId }) => availabilityId !== slot.availabilityId));
       setSelected(null);
-      setMessage("Permintaan janji tersimpan. Menunggu persetujuan psikolog.");
+      setMessage(t => t.booking.availability.saved);
     } catch (cause) {
       // A lost response can follow a committed transaction. Never retry POST automatically.
       setUncertain(true);
-      setError(cause instanceof Error ? cause.message : "Respons pemesanan belum dapat dipastikan.");
+      setError(cause instanceof LocalizedError ? cause.text : t => t.booking.availability.uncertainResponse);
       try {
         const response = await fetch("/api/appointments", { cache: "no-store" });
         const result = await response.json();
@@ -93,7 +98,7 @@ export function PsychologistAvailability({ psychologistId, psychologistName, tod
           new Date(item.scheduledStartAt).getTime() === sessionStartsAt(slot.date, slot.sessionType).getTime() &&
           ["PENDING", "CONFIRMED", "IN_PROGRESS"].includes(item.status));
         if (existing) {
-          setError(""); setMessage("Permintaan janji telah tersimpan. Lihat daftar janji untuk status terbaru. Respons awal tidak diterima.");
+          setError(""); setMessage(t => t.booking.availability.recovered);
           setSlots(current => current.filter(item => item.availabilityId !== slot.availabilityId)); setSelected(null);
         }
       } catch { /* Keep the uncertainty visible; no second mutation. */ }
@@ -105,24 +110,24 @@ export function PsychologistAvailability({ psychologistId, psychologistName, tod
 
   const available = new Map(slots.map((slot) => [slot.sessionType, slot]));
   return <section className="wb-card wb-availability" aria-labelledby="availability-title">
-    <div className="wb-section-meta"><div><h2 id="availability-title">Jadwal yang tersedia</h2><p>Pilih tanggal untuk melihat sesi konsultasi. Waktu menggunakan Asia/Jakarta.</p></div><label className="wb-availability-date"><span>Tanggal</span><input type="date" min={today} value={date} disabled={bookingId !== null} onChange={(event) => { setSlots([]); setSelected(null); setConsent(false); setLoading(Boolean(event.target.value)); setFailed(false); setDate(event.target.value); }}/></label></div>
-    <button className="wb-button secondary" type="button" disabled={!date || loading || bookingId !== null} onClick={() => { setSlots([]); setSelected(null); setConsent(false); setFailed(false); setLoading(true); setReload(value => value + 1); }}>Muat ulang jadwal</button>
-    {!date ? <p role="status">Pilih tanggal untuk memuat jadwal.</p> : failed ? <p className="wb-muted" role="status">Jadwal belum dapat dimuat. Gunakan tombol muat ulang jadwal.</p> : loading ? <p className="wb-muted" role="status">Memuat jadwal...</p> : <>
+    <div className="wb-section-meta"><div><h2 id="availability-title">{a.title}</h2><p>{a.lead}</p></div><label className="wb-availability-date"><span>{a.date}</span><input type="date" min={today} value={date} disabled={bookingId !== null} onChange={(event) => { setSlots([]); setSelected(null); setConsent(false); setLoading(Boolean(event.target.value)); setFailed(false); setDate(event.target.value); }}/></label></div>
+    <button className="wb-button secondary" type="button" disabled={!date || loading || bookingId !== null} onClick={() => { setSlots([]); setSelected(null); setConsent(false); setFailed(false); setLoading(true); setReload(value => value + 1); }}>{a.reload}</button>
+    {!date ? <p role="status">{a.chooseDate}</p> : failed ? <p className="wb-muted" role="status">{a.loadFailed}</p> : loading ? <p className="wb-muted" role="status">{a.loading}</p> : <>
       <p className="wb-muted wb-availability-day">{dateLabel(date)}</p>
       <div className="wb-availability-list">{consultationSessions.map(({ type, startTime, endTime }) => {
         const slot = available.get(type);
-        return <div className="wb-availability-row" key={type}><div><strong>{type === "MORNING" ? "Pagi" : type === "AFTERNOON" ? "Siang" : "Sore"}</strong><small>{startTime}–{endTime} WIB</small></div>{slot ? <button className="wb-book-button" type="button" disabled={!context?.canBook || contextFailed || uncertain || bookingId !== null} aria-pressed={selected?.availabilityId === slot.availabilityId} onClick={() => { setSelected(slot); setConsent(false); setMessage(""); setError(""); }}>{selected?.availabilityId === slot.availabilityId ? "Sesi dipilih" : "Pilih sesi"}</button> : <span>Tidak tersedia</span>}</div>;
+        return <div className="wb-availability-row" key={type}><div><strong>{t.psychologist.availability.sessions[type]}</strong><small>{startTime}–{endTime} WIB</small></div>{slot ? <button className="wb-book-button" type="button" disabled={!context?.canBook || contextFailed || uncertain || bookingId !== null} aria-pressed={selected?.availabilityId === slot.availabilityId} onClick={() => { setSelected(slot); setConsent(false); setMessage(""); setError(""); }}>{selected?.availabilityId === slot.availabilityId ? a.selected : a.select}</button> : <span>{a.unavailable}</span>}</div>;
       })}</div>
     </>}
-    {contextFailed ? <div><p className="wb-muted" role="status">Persyaratan pemesanan belum dapat dimuat.</p><button type="button" className="wb-button secondary" onClick={() => { setContextFailed(false); setContextReload(value => value + 1); }}>Muat ulang persyaratan</button></div> : context?.latestAssessment && !context.canBook ? <p className="wb-notice" role="status">Pemesanan memerlukan asesmen DASS-21 dan WEMWBS terbaru yang selesai serta laporan web yang valid. Kesiapan laporan atau layanan pemesanan belum dapat dipastikan. <Link href={`/participant/assessment/${context.latestAssessment.assessmentSessionId}/results`}>Buka hasil asesmen</Link></p> : null}
-    {selected && <div className="wb-notice" role="region" aria-label="Tinjau pemesanan"><h3>Tinjau pemesanan</h3><p>{psychologistName}</p><p>{dateLabel(selected.date)} &middot; {selected.startTime}&ndash;{selected.endTime} WIB</p><p>Laporan: {context?.latestAssessment && new Intl.DateTimeFormat("id-ID", { dateStyle: "medium", timeZone: "Asia/Jakarta" }).format(new Date(context.latestAssessment.completedAt))}. Slot dicadangkan setelah tersimpan; janji menunggu persetujuan psikolog.</p></div>}
-    {selected && context?.canBook && <label className="wb-booking-note">Catatan untuk psikolog (opsional)<textarea maxLength={500} rows={3} value={note} disabled={bookingId !== null} onChange={event => setNote(event.target.value)} placeholder="Hal yang ingin Anda sampaikan sebelum sesi"/><small>{note.length}/500 karakter</small></label>}
-    {selected && context?.canBook && context.latestAssessment && <label className="wb-report-consent"><input type="checkbox" checked={consent} disabled={bookingId !== null} onChange={(event) => setConsent(event.target.checked)}/><span>Saya setuju membagikan laporan asesmen terbaru yang selesai kepada {psychologistName} untuk konsultasi ini. Persetujuan ini khusus untuk laporan, psikolog, dan janji yang dibuat; dapat dicabut kapan saja.</span></label>}
-    {context && !context.latestAssessment && <p className="wb-notice">Selesaikan asesmen DASS-21 dan WEMWBS sebelum membuat janji. <Link href="/participant/assessment">Mulai asesmen</Link></p>}
-    {selected && <BackAction disabled={bookingId !== null} onClick={() => { setSelected(null); setConsent(false); }}>Kembali ke pilihan jadwal</BackAction>}
-    {selected && <button className="wb-button" type="button" disabled={!consent || uncertain || bookingId !== null || loading || failed || contextFailed} onClick={() => void book(selected)}>{bookingId ? "Menyimpan janji..." : "Konfirmasi pemesanan"}</button>}
-    {uncertain && <p className="wb-notice" role="status">Periksa <Link href="/participant/appointments">daftar janji</Link> sebelum memesan kembali. Pengiriman ulang pada halaman ini dinonaktifkan untuk mencegah janji ganda.</p>}
+    {contextFailed ? <div><p className="wb-muted" role="status">{a.contextFailed}</p><button type="button" className="wb-button secondary" onClick={() => { setContextFailed(false); setContextReload(value => value + 1); }}>{a.contextReload}</button></div> : context?.latestAssessment && !context.canBook ? <p className="wb-notice" role="status">{a.notReady} <Link href={`/participant/assessment/${context.latestAssessment.assessmentSessionId}/results`}>{a.openResults}</Link></p> : null}
+    {selected && <div className="wb-notice" role="region" aria-label={a.review}><h3>{a.review}</h3><p>{psychologistName}</p><p>{dateLabel(selected.date)} &middot; {selected.startTime}&ndash;{selected.endTime} WIB</p><p>{a.reportDate(context?.latestAssessment ? formatDate(context.latestAssessment.completedAt, locale, { dateStyle: "medium" }) : "")}</p></div>}
+    {selected && context?.canBook && <label className="wb-booking-note">{a.note}<textarea maxLength={500} rows={3} value={note} disabled={bookingId !== null} onChange={event => setNote(event.target.value)} placeholder={a.notePlaceholder}/><small>{a.noteCount(note.length)}</small></label>}
+    {selected && context?.canBook && context.latestAssessment && <label className="wb-report-consent"><input type="checkbox" checked={consent} disabled={bookingId !== null} onChange={(event) => setConsent(event.target.checked)}/><span>{a.consent(psychologistName)}</span></label>}
+    {context && !context.latestAssessment && <p className="wb-notice">{a.needAssessment} <Link href="/participant/assessment">{a.startAssessment}</Link></p>}
+    {selected && <BackAction disabled={bookingId !== null} onClick={() => { setSelected(null); setConsent(false); }}>{a.back}</BackAction>}
+    {selected && <button className="wb-button" type="button" disabled={!consent || uncertain || bookingId !== null || loading || failed || contextFailed} onClick={() => void book(selected)}>{bookingId ? a.booking : a.confirm}</button>}
+    {uncertain && <p className="wb-notice" role="status">{a.uncertain[0]} <Link href="/participant/appointments">{a.uncertain[1]}</Link> {a.uncertain[2]}</p>}
     {error && <p className="wb-error" role="alert">{error}</p>}
-    {message && <p className="wb-success" role="status">{message} <Link href="/participant/appointments">Lihat janji konsultasi</Link></p>}
+    {message && <p className="wb-success" role="status">{message} <Link href="/participant/appointments">{a.viewAppointments}</Link></p>}
   </section>;
 }

@@ -8,8 +8,9 @@ export const privateHeaders = {
   "Expires": "0",
 };
 
-export function jsonError(message: string, status: number) {
-  return NextResponse.json({ success: false, error: { message } }, { status, headers: privateHeaders });
+// `code` is a stable identifier the interface maps to localized copy (Phase 9 Sprint 4).
+export function jsonError(message: string, status: number, code?: string, field?: string) {
+  return NextResponse.json({ success: false, error: { message, ...(code ? { code } : {}), ...(field ? { field } : {}) } }, { status, headers: privateHeaders });
 }
 
 export function getSiteUrl() {

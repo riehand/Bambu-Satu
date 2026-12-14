@@ -129,7 +129,8 @@ test("appointment details show server data and deny an unavailable detail", asyn
   await expect(page.getByRole("region", { name: "Detail janji" })).toHaveCount(0);
   allow = true;
   await page.getByRole("button", { name: "Lihat detail janji" }).click();
-  await expect(page.getByRole("region", { name: "Detail janji" })).toContainText("SCHEDULED");
+  // Phase 9 Sprint 4: the stored SCHEDULED status is shown through its localized label.
+  await expect(page.getByRole("region", { name: "Detail janji" })).toContainText("Konsultasi: Terjadwal");
   await expect(page.getByRole("region", { name: "Detail janji" })).toContainText("09.00");
   await page.getByRole("button", { name: "Kembali ke daftar janji" }).click();
   await expect(page.getByRole("region", { name: "Detail janji" })).toHaveCount(0);

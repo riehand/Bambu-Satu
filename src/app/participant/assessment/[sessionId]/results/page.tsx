@@ -9,7 +9,7 @@ import { loadAssessmentData } from "@/lib/assessment/page-data";
 import { sessionIdSchema } from "@/lib/validations/assessment";
 import { ResultsView } from "@/components/participant/results";
 import { RequestRecovery } from "@/components/participant/request-recovery";
-import { DataError } from "@/components/participant/ui";
+import { ResultUnavailable } from "@/components/participant/pages";
 import { ChatbotConsentConnected } from "@/components/participant/chatbot-consent-connected";
 import { chatbotSharingEnabled, chatbotApprovedNotice } from "@/lib/integrations/chatbot/consent-runtime";
 
@@ -48,7 +48,7 @@ async function ResultsPageContent({
     !session.report
   ) {
     return (
-      <DataError message="Hasil untuk sesi ini belum tersedia." />
+      <ResultUnavailable />
     );
   }
 

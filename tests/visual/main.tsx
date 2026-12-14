@@ -23,6 +23,14 @@ import { PsychologistProfileView } from "@/components/psychologist/profile-view"
 import { PsychologistDashboardView } from "@/components/psychologist/dashboard-view";
 import { parseDirectoryState } from "@/lib/psychologist/directory-state";
 import { syntheticQuestionSet, fixtureId } from "../fixtures/assessment";
+import { PreferenceProvider } from "@/components/preferences/preference-provider";
+import { LandingView } from "@/components/public/landing-view";
+import { HelpView, PrivacyView } from "@/components/public/info-pages";
+import { AdminHeader } from "@/components/admin/admin-header";
+import LoginPage from "@/app/auth/login/page";
+import RegisterPage from "@/app/auth/register/page";
+import { LOCALE_COOKIE, THEME_COOKIE, parseLocale, parseTheme } from "@/lib/preferences";
+import "@/app/tokens.css";
 import "@/app/participant/participant.css";
 import "@/app/psychologist/psychologist.css";
 import "./reset.css";
@@ -59,6 +67,9 @@ const syntheticPsychologists:PublicPsychologist[]=Array.from({length:45},(_,i)=>
   consultationMethod:i===0?"Daring (fixture)":null,consultationLocation:null,languages:i%4===0?["Indonesia","Inggris"]:["Indonesia"]}));
 const directoryState=parseDirectoryState(new URLSearchParams(location.search));
 const directoryFixture=query.get("fixture");
+// Phase 9 Sprint 4: public, auth and full admin pages. Tailwind (globals.css) loads only for these views.
+const standalone=["landing","help","public-privacy","login","register"].includes(view);
+if(standalone) await Promise.all([import("@/app/globals.css"),import("@/app/landing.css"),import("@/app/auth/auth.css")]);
 let content;
 if(directoryPath){
   const matching=syntheticPsychologists.filter(p=>(!directoryState.focus||p.areasOfFocus.includes(directoryState.focus))&&(!directoryState.language||p.languages.includes(directoryState.language)));
@@ -75,6 +86,12 @@ else if(view==="psychologist-profile"){
   const persistedProfile=JSON.parse(sessionStorage.getItem("synthetic-profile")??"null") as typeof profile;
   content=<PsychologistProfileView fullName="Psikolog Uji Sintetis" profile={persistedProfile??profile} unavailable={state==="unavailable"}/>;
 }
+else if(view==="landing") content=<LandingView/>;
+else if(view==="help") content=<HelpView/>;
+else if(view==="public-privacy") content=<PrivacyView/>;
+else if(view==="login") content=<LoginPage/>;
+else if(view==="register") content=<RegisterPage/>;
+else if(view==="admin-full") content=<><AdminHeader fullName="Admin Uji Sintetis"/><AdminConsole today="2030-01-31" from="2030-01-01"/></>;
 else if(view==="psychologist-dashboard") content=<PsychologistDashboardView fullName="Psikolog Uji Sintetis" today="2030-01-01"/>;
 else if(view==="back-navigation") content=<main><BackLink target="home"/><BackLink target="login"/><BackLink target="participant"/><BackLink target="history"/><BackLink target="directory"/><BackLink target="psychologist"/></main>;
 else if(view==="chatbot-consent") content=<ChatbotConsentConnected sessionId={fixtureId(300)} reportId={fixtureId(800)} sharingEnabled={state==="approved-synthetic"} notice={state==="approved-synthetic"?{policyVersion:"chatbot-assessment-sharing-v1",approvalReference:"LOCAL SYNTHETIC FIXTURE ONLY",recipient:"Synthetic test recipient",processingScope:"Synthetic test only",durationSeconds:2592000,retention:"Synthetic notice, not approval",withdrawal:"Per assessment"}:null}/>;
@@ -93,4 +110,8 @@ else if(view==="questionnaire") content=<Questionnaire sessionId={fixtureId(300)
 else if(view==="results") content=<ResultsView sessionId={fixtureId(300)} completedAt="2026-10-23T03:24:00Z" reportId={fixtureId(800)} scores={scores} history={history}/>;
 else if(view==="history") content=<HistoryList history={state==="populated"?history:[]}/>;
 else content=<DashboardView fullName="Peserta Uji Sintetis" quota={unavailable?null:quota} quotaError={unavailable} history={state==="populated"?history:[]} historyError={null}/>;
-createRoot(document.getElementById("root")!).render(<>{view.startsWith("psychologist-") && view!=="psychologist-appointments"?content:view==="admin"?<div className="admin-page">{content}</div>:view==="availability-editor"?<main className="ph-dashboard">{content}</main>:<ParticipantShell fullName="Peserta Uji Sintetis" userType="STUDENT">{content}</ParticipantShell>}<div className="fixture-label">FIXTURE SINTETIS · BUKAN DATA PENGGUNA</div></>);
+// Phase 9 Sprint 4: the same validated preference cookies the server reads.
+const cookie=(name:string)=>document.cookie.split("; ").find(part=>part.startsWith(`${name}=`))?.slice(name.length+1);
+const initialLocale=parseLocale(cookie(LOCALE_COOKIE)), initialTheme=parseTheme(cookie(THEME_COOKIE));
+document.documentElement.setAttribute("data-theme",initialTheme); document.documentElement.lang=initialLocale;
+createRoot(document.getElementById("root")!).render(<PreferenceProvider initialLocale={initialLocale} initialTheme={initialTheme}>{standalone||view.startsWith("psychologist-") && view!=="psychologist-appointments"?content:view==="admin"||view==="admin-full"?<div className="admin-page">{content}</div>:view==="availability-editor"?<main className="ph-dashboard">{content}</main>:<ParticipantShell fullName="Peserta Uji Sintetis" userType="STUDENT">{content}</ParticipantShell>}<div className="fixture-label">FIXTURE SINTETIS · BUKAN DATA PENGGUNA</div></PreferenceProvider>);

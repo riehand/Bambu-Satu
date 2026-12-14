@@ -1,4 +1,5 @@
 import { Suspense } from "react";
+import { LoadingView } from "@/components/loading-view";
 import { PsychologistProfileView } from "@/components/psychologist/profile-view";
 import { loadOwnPsychologistProfile } from "@/lib/psychologist/profile-page";
 import "../psychologist.css";
@@ -10,5 +11,5 @@ async function PsychologistProfileContent() {
 }
 
 export default function PsychologistProfilePage() {
-  return <Suspense fallback={<p role="status">Memuat profil...</p>}><PsychologistProfileContent/></Suspense>;
+  return <Suspense fallback={<LoadingView/>}><PsychologistProfileContent/></Suspense>;
 }

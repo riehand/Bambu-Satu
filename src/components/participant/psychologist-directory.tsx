@@ -1,4 +1,6 @@
+"use client";
 import Link from "next/link";
+import { useI18n } from "@/components/preferences/preference-provider";
 import { BackLink } from "@/components/back-navigation";
 import { ServiceUnavailable } from "@/components/service-unavailable";
 import { PsychologistAvailability } from "@/components/participant/psychologist-availability";
@@ -14,47 +16,51 @@ export type PublicPsychologist = {
 export type DirectoryResult = { items: PublicPsychologist[]; total: number; limit: number };
 
 export function PsychologistDirectoryUnavailable() {
-  return <><BackLink target="participant"/><ServiceUnavailable title="Direktori psikolog belum tersedia" message="Profil dan jadwal belum dapat dimuat. Tidak ada pemesanan yang dilakukan. Silakan coba lagi nanti."/></>;
+  const d = useI18n().t.booking.directory;
+  return <><BackLink target="participant"/><ServiceUnavailable title={d.unavailableTitle} message={d.unavailable}/></>;
 }
 
 export function PsychologistDirectoryView({ state, result }: { state: DirectoryState; result: DirectoryResult }) {
+  const d = useI18n().t.booking.directory;
   const { page } = state;
   const focus = state.focus ?? "", language = state.language ?? "";
   const pageCount = Math.max(1, Math.ceil(result.total / result.limit));
   return <><BackLink target="participant"/>
-    <div className="wb-page-heading"><h1>Kenali psikolog</h1><p>Lihat informasi profesional dari psikolog yang terdaftar di WellBeing Hub.</p></div>
-    <div className="wb-notice"><p>Pilih profil psikolog untuk melihat jadwal dan persyaratan pemesanan konsultasi.</p></div>
-    <form className="wb-directory-filters" action={DIRECTORY_PATH}><label>Area fokus<input name="focus" maxLength={50} defaultValue={focus} placeholder="Contoh: Stres"/></label><label>Bahasa layanan<input name="language" maxLength={50} defaultValue={language} placeholder="Contoh: Indonesia"/></label><button className="wb-button" type="submit">Cari psikolog</button><Link href={DIRECTORY_PATH} className="wb-button secondary">Reset filter</Link></form>
-    <p className="wb-muted" role="status">{hasDirectoryFilters(state) ? `${result.total} profil sesuai filter` : `${result.total} psikolog aktif`} · Waktu jadwal dalam WIB</p>
+    <div className="wb-page-heading"><h1>{d.title}</h1><p>{d.lead}</p></div>
+    <div className="wb-notice"><p>{d.notice}</p></div>
+    <form className="wb-directory-filters" action={DIRECTORY_PATH}><label>{d.focus}<input name="focus" maxLength={50} defaultValue={focus} placeholder={d.focusPlaceholder}/></label><label>{d.language}<input name="language" maxLength={50} defaultValue={language} placeholder={d.languagePlaceholder}/></label><button className="wb-button" type="submit">{d.search}</button><Link href={DIRECTORY_PATH} className="wb-button secondary">{d.reset}</Link></form>
+    <p className="wb-muted" role="status">{hasDirectoryFilters(state) ? d.matching(result.total) : d.active(result.total)} · {d.wib}</p>
     {result.items.length ? <div className="wb-psychologist-grid">{result.items.map((psychologist) => <article className="wb-card wb-psychologist-card" key={psychologist.id}>
-      <div className="wb-avatar" aria-hidden="true">{psychologist.fullName.split(" ").slice(0,2).map(word => word[0]).join("")}</div><span className="wb-eyebrow">{psychologist.professionalTitle || "Psikolog"}</span>
+      <div className="wb-avatar" aria-hidden="true">{psychologist.fullName.split(" ").slice(0,2).map(word => word[0]).join("")}</div><span className="wb-eyebrow">{psychologist.professionalTitle || d.defaultTitle}</span>
       <h2>{psychologist.fullName}</h2>
       {psychologist.qualification && <p className="wb-psychologist-qualification">{psychologist.qualification}</p>}
       {psychologist.shortBio && <p className="wb-psychologist-bio">{psychologist.shortBio}</p>}
-      {psychologist.areasOfFocus.length > 0 && <ul className="wb-psychologist-tags" aria-label="Area fokus">{psychologist.areasOfFocus.slice(0, 5).map((item) => <li key={item}>{item}</li>)}</ul>}
-      <Link className="wb-button secondary" href={psychologistDetailHref(psychologist.id, state)} aria-label={`Lihat profil dan jadwal ${psychologist.fullName}`}>Lihat profil dan jadwal<span aria-hidden="true">→</span></Link>
-    </article>)}</div> : <section className="wb-card wb-empty"><h2>Tidak ada profil yang ditampilkan</h2><p>{focus || language || page > 1 ? "Tidak ada profil pada halaman atau filter ini. Reset filter untuk melihat seluruh psikolog aktif." : "Informasi psikolog akan tampil setelah akun psikolog aktif tersedia."}</p></section>}
-    {pageCount > 1 && <nav className="wb-psychologist-pages" aria-label="Halaman direktori">
-      {page > 1 && <Link className="wb-button secondary" href={directoryHref({ ...state, page: page - 1 })}>Sebelumnya</Link>}
-      <span>Halaman {page} dari {pageCount}</span>
-      {page < pageCount && <Link className="wb-button secondary" href={directoryHref({ ...state, page: page + 1 })}>Berikutnya</Link>}
+      {psychologist.areasOfFocus.length > 0 && <ul className="wb-psychologist-tags" aria-label={d.focus}>{psychologist.areasOfFocus.slice(0, 5).map((item) => <li key={item}>{item}</li>)}</ul>}
+      <Link className="wb-button secondary" href={psychologistDetailHref(psychologist.id, state)} aria-label={d.viewLabel(psychologist.fullName)}>{d.view}<span aria-hidden="true">→</span></Link>
+    </article>)}</div> : <section className="wb-card wb-empty"><h2>{d.emptyTitle}</h2><p>{focus || language || page > 1 ? d.emptyFiltered : d.empty}</p></section>}
+    {pageCount > 1 && <nav className="wb-psychologist-pages" aria-label={d.pages}>
+      {page > 1 && <Link className="wb-button secondary" href={directoryHref({ ...state, page: page - 1 })}>{d.previous}</Link>}
+      <span>{d.pageOf(page, pageCount)}</span>
+      {page < pageCount && <Link className="wb-button secondary" href={directoryHref({ ...state, page: page + 1 })}>{d.next}</Link>}
     </nav>}
   </>;
 }
 
 export function PsychologistDetailUnavailable({ state }: { state: DirectoryState }) {
-  return <><BackLink target="directory" search={directorySearch(state)}/><ServiceUnavailable title="Profil psikolog belum tersedia" message="Informasi profesional dan jadwal belum dapat dimuat. Coba lagi nanti atau kembali ke direktori."/></>;
+  const d = useI18n().t.booking.directory;
+  return <><BackLink target="directory" search={directorySearch(state)}/><ServiceUnavailable title={d.detailUnavailableTitle} message={d.detailUnavailable}/></>;
 }
 
 export function PsychologistDetailView({ psychologist, state, today }: { psychologist: PublicPsychologist; state: DirectoryState; today: string }) {
+  const d = useI18n().t.booking.directory;
   return <>
     <BackLink target="directory" search={directorySearch(state)}/>
-    <div className="wb-page-heading"><span className="wb-eyebrow">{psychologist.professionalTitle || "Psikolog"}</span><h1>{psychologist.fullName}</h1><p>{psychologist.qualification || "Informasi profesional"}</p></div>
-    <section className="wb-card wb-psychologist-detail"><h2>Tentang psikolog</h2><p>{psychologist.shortBio || "Profil ini belum memiliki ringkasan."}</p>
-      {psychologist.education && <div><h3>Pendidikan</h3><p>{psychologist.education}</p></div>}
-      {psychologist.areasOfFocus.length > 0 && <div><h3>Area fokus</h3><ul className="wb-psychologist-tags">{psychologist.areasOfFocus.map((item) => <li key={item}>{item}</li>)}</ul></div>}
-      {psychologist.languages.length > 0 && <div><h3>Bahasa layanan</h3><ul className="wb-psychologist-tags">{psychologist.languages.map((item) => <li key={item}>{item}</li>)}</ul></div>}
-      {(psychologist.consultationMethod || psychologist.consultationLocation) && <div><h3>Informasi konsultasi</h3>{psychologist.consultationMethod && <p>{psychologist.consultationMethod}</p>}{psychologist.consultationLocation && <p>{psychologist.consultationLocation}</p>}</div>}
+    <div className="wb-page-heading"><span className="wb-eyebrow">{psychologist.professionalTitle || d.defaultTitle}</span><h1>{psychologist.fullName}</h1><p>{psychologist.qualification || d.professionalInfo}</p></div>
+    <section className="wb-card wb-psychologist-detail"><h2>{d.about}</h2><p>{psychologist.shortBio || d.noBio}</p>
+      {psychologist.education && <div><h3>{d.education}</h3><p>{psychologist.education}</p></div>}
+      {psychologist.areasOfFocus.length > 0 && <div><h3>{d.focus}</h3><ul className="wb-psychologist-tags">{psychologist.areasOfFocus.map((item) => <li key={item}>{item}</li>)}</ul></div>}
+      {psychologist.languages.length > 0 && <div><h3>{d.language}</h3><ul className="wb-psychologist-tags">{psychologist.languages.map((item) => <li key={item}>{item}</li>)}</ul></div>}
+      {(psychologist.consultationMethod || psychologist.consultationLocation) && <div><h3>{d.consultation}</h3>{psychologist.consultationMethod && <p>{psychologist.consultationMethod}</p>}{psychologist.consultationLocation && <p>{psychologist.consultationLocation}</p>}</div>}
     </section>
     <PsychologistAvailability psychologistId={psychologist.id} psychologistName={psychologist.fullName} today={today}/>
   </>;

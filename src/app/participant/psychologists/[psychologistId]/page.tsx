@@ -1,4 +1,5 @@
 import { Suspense } from "react";
+import { LoadingView } from "@/components/loading-view";
 import { notFound } from "next/navigation";
 import { requirePageRole, withApplicationDatabase } from "@/lib/auth/session";
 import { getPsychologistById } from "@/lib/psychologist/service";
@@ -23,4 +24,4 @@ async function PsychologistDetailContent({ params, searchParams }: { params: Pro
   return <PsychologistDetailView psychologist={psychologist} state={state} today={jakartaDate()}/>;
 }
 
-export default function PsychologistDetail(props: { params: Promise<{ psychologistId: string }>; searchParams: SearchParams }) { return <Suspense fallback={<p role="status">Memuat profil...</p>}><PsychologistDetailContent {...props}/></Suspense>; }
+export default function PsychologistDetail(props: { params: Promise<{ psychologistId: string }>; searchParams: SearchParams }) { return <Suspense fallback={<LoadingView/>}><PsychologistDetailContent {...props}/></Suspense>; }

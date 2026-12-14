@@ -8,23 +8,37 @@
 }
 @theme inline {
   --font-sans: var(--font-inter), Arial, sans-serif;
+  /* Semantic theme colours for Tailwind utilities (values in tokens.css). */
+  --color-wb-mint: var(--wb-mint);
+  --color-wb-surface: var(--wb-surface);
+  --color-wb-pale: var(--wb-pale);
+  --color-wb-ink: var(--wb-ink);
+  --color-wb-muted: var(--wb-muted);
+  --color-wb-subtle: var(--wb-subtle);
+  --color-wb-border: var(--wb-border);
+  --color-wb-green: var(--wb-green);
+  --color-wb-primary: var(--wb-primary);
+  --color-wb-primary-hover: var(--wb-primary-hover);
+  --color-wb-on-primary: var(--wb-on-primary);
+  --color-wb-strong: var(--wb-primary-strong);
+  --color-wb-strong-hover: var(--wb-primary-strong-hover);
+  --color-wb-danger: var(--wb-danger);
+  --color-wb-danger-bg: var(--wb-danger-bg);
+  --color-wb-input: var(--wb-input-border);
+  --color-wb-success-ink: var(--wb-success-ink);
+  --color-wb-banner: var(--wb-banner-bg);
+  --color-wb-banner-ink: var(--wb-banner-ink);
+  --color-wb-banner-muted: var(--wb-banner-muted);
+  --color-wb-banner-accent: var(--wb-banner-accent);
 }
-:root {
-  --wb-ink: #193f35;
-  --wb-green: #227b55;
-  --wb-muted: #536b60;
-  --wb-border: #dce8e1;
-  --wb-mint: #f3faf6;
-  --wb-pale: #e5f5ec;
-}
-body { font-family: var(--font-inter), Arial, sans-serif; }
+body { font-family: var(--font-inter), Arial, sans-serif; background: var(--wb-mint); color: var(--wb-ink); }
 :where(a, button, input, select, textarea, summary, [tabindex]):focus-visible {
-  outline: 3px solid #227b55; outline-offset: 3px;
+  outline: 3px solid var(--wb-focus); outline-offset: 3px;
 }
-:where(input, select, textarea) { accent-color: #227b55; }
-dialog { margin: auto; max-height: calc(100dvh - 32px); overflow-y: auto; color: #193f35; background: white; }
-dialog::backdrop { background: rgb(25 63 53 / .4); }
-dialog textarea { width: 100%; min-height: 100px; padding: 12px; border: 1px solid #a8b9ae; border-radius: 8px; font: inherit; }
+:where(input, select, textarea) { accent-color: var(--wb-green); }
+dialog { margin: auto; max-height: calc(100dvh - 32px); overflow-y: auto; color: var(--wb-ink); background: var(--wb-surface-raised); border-color: var(--wb-border); }
+dialog::backdrop { background: var(--wb-overlay); }
+dialog textarea { width: 100%; min-height: 100px; padding: 12px; border: 1px solid var(--wb-input-border); border-radius: 8px; font: inherit; color: var(--wb-ink); background: var(--wb-surface); }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
 }

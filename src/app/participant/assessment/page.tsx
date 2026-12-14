@@ -7,7 +7,7 @@ import { Introduction } from "@/components/participant/introduction";
 async function AssessmentPageContent() {
   const profile = await requirePageRole("PARTICIPANT");
   const quota = await loadAssessmentData(() => getQuota(profile.id));
-  return <Introduction quota={quota.data} error={quota.error}/>;
+  return <Introduction quota={quota.data} error={quota.error} errorCode={quota.code}/>;
 }
 
 export default function AssessmentPage() {

@@ -5,27 +5,39 @@ import type { ChatMessage, ChatPage } from "@/lib/consultations/chat-service";
 import { CHAT_BODY_LIMIT, CHAT_POLL_MS } from "@/lib/consultations/chat-policy";
 import type { ChatCommand } from "@/lib/validations/chat";
 import "./chat-panel.css";
+import { useI18n } from "@/components/preferences/preference-provider";
+import { LocalizedError, apiErrorText, useLocalizedText } from "@/components/preferences/localized-text";
+import { formatDate } from "@/lib/i18n/format";
+import type { Dictionary } from "@/lib/i18n";
+import type { Locale } from "@/lib/preferences";
 
-type Failure = Error & { status?: number };
-const timeFormatter = new Intl.DateTimeFormat("id-ID", { dateStyle: "short", timeStyle: "medium", timeZone: "Asia/Jakarta" });
-const time = (value: string) => timeFormatter.format(new Date(value));
+const time = (value: string, locale: Locale) => formatDate(value, locale, { dateStyle: "short", timeStyle: "medium" });
+function failure(body: Parameters<typeof apiErrorText>[0], status: number, fallback: (t: Dictionary) => string) {
+  return new LocalizedError(apiErrorText(body, status, fallback, t => t.services.codes), status);
+}
 function mergeMessages(current: ChatMessage[], incoming: ChatMessage[]) {
   const unique = new Map(current.map(item => [item.id, item]));
   for (const item of incoming) unique.set(item.id, item);
   return [...unique.values()].sort((a, b) => a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id));
 }
 export function ConsultationChat({ appointmentId, active }: { appointmentId: string; active: boolean }) {
-  if (!active) return <p role="status">Chat tidak tersedia: konsultasi belum aktif atau telah berakhir. Akses setelah sesi menunggu kebijakan institusi.</p>;
+  const { t } = useI18n();
+  if (!active) return <p role="status">{t.services.chat.inactive}</p>;
   return <ChatPanel key={appointmentId} appointmentId={appointmentId}/>;
 }
 function ChatPanel({ appointmentId }: { appointmentId: string }) {
+  // The draft lives in component state only; changing the language re-renders
+  // this panel without remounting it, so an unsent draft is kept.
+  const { t, locale } = useI18n();
+  const c = t.services.chat;
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [draft, setDraft] = useState("");
   const [pending, setPending] = useState<ChatCommand | null>(null);
   const [loading, setLoading] = useState(true);
   const [sending, setSending] = useState(false);
-  const [error, setError] = useState("");
-  const [sendError, setSendError] = useState("");
+  // Messages are resolved at render time, so they follow a language switch.
+  const [error, setError] = useLocalizedText();
+  const [sendError, setSendError] = useLocalizedText();
   const [confirmed, setConfirmed] = useState(false);
   const [canSend, setCanSend] = useState(false);
   const [closed, setClosed] = useState(false);
@@ -45,8 +57,8 @@ function ChatPanel({ appointmentId }: { appointmentId: string }) {
     setClosed(true); setLoading(false); setSending(false);
     setMessages([]); setCanSend(false); setDraft(""); setPending(null); pendingRef.current = null;
     setOlder(null); latest.current = null;
-    setConfirmed(false); setSendError(""); setError("Chat ditutup. Akses setelah sesi menunggu kebijakan institusi.");
-  }, []);
+    setConfirmed(false); setSendError(""); setError(t => t.services.chat.closed);
+  }, [setError, setSendError]);
   const refresh = useCallback((before?: string) => {
     if (readBusy.current || writeBusy.current || blocked.current) return Promise.resolve();
     readBusy.current = true;
@@ -55,7 +67,7 @@ function ChatPanel({ appointmentId }: { appointmentId: string }) {
     if (before) query.set("before", before); else if (latest.current) query.set("after", latest.current);
     return fetch(`${url}?${query}`, { cache: "no-store", signal: controller.signal }).then(async response => {
       const result = await response.json();
-      if (!response.ok || !result.success) throw Object.assign(new Error(result.error?.message || "Pesan belum dapat dimuat."), { status: response.status });
+      if (!response.ok || !result.success) throw failure(result, response.status, t => t.services.chat.loadFailed);
       if (!mounted.current || controller.signal.aborted || version !== epoch.current) return;
       const page = result.data as ChatPage;
       if (before && list.current) prepend.current = {height:list.current.scrollHeight,top:list.current.scrollTop};
@@ -72,16 +84,16 @@ function ChatPanel({ appointmentId }: { appointmentId: string }) {
       if (uncertain && page.items.some(item => item.own && item.clientMessageId === uncertain.clientMessageId && item.body === uncertain.body)) {
         pendingRef.current = null; setPending(null); setDraft(""); setSendError(""); setConfirmed(true);
       }
-    }).catch((cause: Failure) => {
+    }).catch((cause: unknown) => {
       if (!mounted.current || controller.signal.aborted || version !== epoch.current) return;
-      if ([401, 403, 404, 409].includes(cause.status ?? 0)) lockPanel();
+      if ([401, 403, 404, 409].includes(cause instanceof LocalizedError ? cause.status ?? 0 : 0)) lockPanel();
       else { setCanSend(false); } // Retain the cursor and unsent draft on recoverable network failures.
-      setError(cause.message);
+      setError(cause instanceof LocalizedError ? cause.text : t => t.services.chat.loadFailed);
     }).finally(() => {
       if (reader.current === controller) readBusy.current = false;
       if (mounted.current && !controller.signal.aborted && version === epoch.current) setLoading(false);
     });
-  }, [url, lockPanel]);
+  }, [url, lockPanel, setError, setSendError]);
 
   useEffect(() => {
     mounted.current = true;
@@ -89,7 +101,7 @@ function ChatPanel({ appointmentId }: { appointmentId: string }) {
     const poll = () => { if (document.visibilityState === "visible") void refresh(); };
     const timer = setInterval(poll, CHAT_POLL_MS);
     document.addEventListener("visibilitychange", poll);
-    const offline = () => { setCanSend(false); setError("Koneksi terputus. Draf tetap tersimpan selama halaman ini terbuka."); };
+    const offline = () => { setCanSend(false); setError(t => t.services.chat.offline); };
     window.addEventListener("online", poll);
     window.addEventListener("offline", offline);
     return () => {
@@ -98,7 +110,7 @@ function ChatPanel({ appointmentId }: { appointmentId: string }) {
       readBusy.current = false;
       document.removeEventListener("visibilitychange", poll); window.removeEventListener("online", poll); window.removeEventListener("offline", offline);
     };
-  }, [refresh]);
+  }, [refresh, setError]);
 
   useLayoutEffect(() => {
     const node = list.current;
@@ -120,7 +132,7 @@ function ChatPanel({ appointmentId }: { appointmentId: string }) {
     try {
       const response = await fetch(url, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(command), signal: controller.signal });
       const result = await response.json();
-      if (!response.ok || !result.success) throw Object.assign(new Error(result.error?.message || "Pengiriman belum dapat dikonfirmasi."), { status: response.status });
+      if (!response.ok || !result.success) throw failure(result, response.status, t => t.services.chat.sendUnconfirmed);
       if (!mounted.current || controller.signal.aborted) return;
       follow.current = true; setNewMessages(false);
       setMessages(current => mergeMessages(current, [result.data.message as ChatMessage]));
@@ -128,42 +140,41 @@ function ChatPanel({ appointmentId }: { appointmentId: string }) {
       pendingRef.current = null; setPending(null); setDraft(""); setConfirmed(true);
     } catch (cause) {
       if (mounted.current && !controller.signal.aborted) {
-        const failure = cause as Failure;
-        if ([401, 403, 404].includes(failure.status ?? 0)) lockPanel();
-        setSendError(failure.message || "Pengiriman belum dapat dikonfirmasi. Coba kirim ulang pesan yang sama.");
+        if ([401, 403, 404].includes(cause instanceof LocalizedError ? cause.status ?? 0 : 0)) lockPanel();
+        setSendError(cause instanceof LocalizedError ? cause.text : t => t.services.chat.sendRetry);
       }
     } finally {
       writeBusy.current = false;
       if (mounted.current) { setSending(false); void refresh(); }
     }
   }
-  return <section className="consultation-chat" aria-label="Chat konsultasi privat" aria-busy={loading || sending}>
-    <h3>Percakapan dengan peserta dan psikolog</h3>
-    <p>Hanya peserta dan psikolog yang ditugaskan dapat membaca dan mengirim pesan selama sesi aktif. Draf tidak disimpan di perangkat setelah halaman ditutup.</p>
-    {loading && <p role="status">Memuat pesan...</p>}
+  return <section className="consultation-chat" aria-label={c.region} aria-busy={loading || sending}>
+    <h3>{c.title}</h3>
+    <p>{c.privacy}</p>
+    {loading && <p role="status">{c.loading}</p>}
     {error && <p role="alert">{error}</p>}
-    <button type="button" className="wb-button secondary ph-button" disabled={sending || closed} onClick={() => void refresh()}>Muat ulang pesan</button>
-    {older && <button type="button" className="wb-button secondary ph-button" disabled={sending} onClick={() => void refresh(older)}>Pesan lebih lama</button>}
-    {newMessages && <button type="button" className="wb-button secondary ph-button" onClick={() => { follow.current = true; setNewMessages(false); if (list.current) list.current.scrollTop = list.current.scrollHeight; }}>Lihat pesan terbaru</button>}
-    <ol ref={list} className="consultation-messages" aria-label="Daftar pesan" tabIndex={0} onScroll={() => {
+    <button type="button" className="wb-button secondary ph-button" disabled={sending || closed} onClick={() => void refresh()}>{c.reload}</button>
+    {older && <button type="button" className="wb-button secondary ph-button" disabled={sending} onClick={() => void refresh(older)}>{c.older}</button>}
+    {newMessages && <button type="button" className="wb-button secondary ph-button" onClick={() => { follow.current = true; setNewMessages(false); if (list.current) list.current.scrollTop = list.current.scrollHeight; }}>{c.newest}</button>}
+    <ol ref={list} className="consultation-messages" aria-label={c.list} tabIndex={0} onScroll={() => {
       const node = list.current;
       if (node) { follow.current = node.scrollHeight - node.scrollTop - node.clientHeight < 64; if (follow.current) setNewMessages(false); }
     }}>
       {(error ? [] : messages).map(message => <li key={message.id} className={message.own ? "chat-own" : "chat-peer"}>
-        <strong>{message.own ? "Anda" : message.senderRole === "PSYCHOLOGIST" ? "Psikolog" : "Peserta"}</strong>
-        <p>{message.body}</p><time dateTime={message.createdAt}>{time(message.createdAt)} WIB</time>
+        <strong>{message.own ? c.you : message.senderRole === "PSYCHOLOGIST" ? c.psychologist : c.participant}</strong>
+        <p>{message.body}</p><time dateTime={message.createdAt}>{time(message.createdAt, locale)} WIB</time>
       </li>)}
     </ol>
-    {!loading && !error && !messages.length && <p>Belum ada pesan.</p>}
+    {!loading && !error && !messages.length && <p>{c.empty}</p>}
     <form onSubmit={event => { event.preventDefault(); void send(); }}>
-      <label htmlFor={`chat-${appointmentId}`}>Pesan konsultasi</label>
+      <label htmlFor={`chat-${appointmentId}`}>{c.label}</label>
       <textarea id={`chat-${appointmentId}`} rows={3} maxLength={CHAT_BODY_LIMIT} value={draft} disabled={!canSend || sending || pending !== null}
         aria-describedby={`chat-limit-${appointmentId}`} onChange={event => { setDraft(event.target.value); setConfirmed(false); }}/>
-      <small id={`chat-limit-${appointmentId}`}>{draft.length}/{CHAT_BODY_LIMIT} karakter. Hanya teks; lampiran tidak tersedia.</small>
-      <button className="wb-button ph-button" type="submit" disabled={!canSend || sending || (!pending && !draft.trim())}>{sending ? "Mengirim..." : pending ? "Coba kirim ulang" : "Kirim pesan"}</button>
+      <small id={`chat-limit-${appointmentId}`}>{c.limit(draft.length, CHAT_BODY_LIMIT)}</small>
+      <button className="wb-button ph-button" type="submit" disabled={!canSend || sending || (!pending && !draft.trim())}>{sending ? c.sending : pending ? c.resend : c.send}</button>
     </form>
-    {sending && <p role="status">Menunggu konfirmasi server...</p>}
-    {sendError && <p role="alert">{sendError} Pengiriman ulang memakai identitas pesan yang sama.</p>}
-    {confirmed && <p role="status">Pesan dikonfirmasi server.</p>}
+    {sending && <p role="status">{c.waiting}</p>}
+    {sendError && <p role="alert">{sendError} {c.sameId}</p>}
+    {confirmed && <p role="status">{c.confirmed}</p>}
   </section>;
 }
