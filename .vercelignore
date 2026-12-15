@@ -1,20 +1,6 @@
+# Secrets, key material and backups: excluded at any depth.
 .env
 .env.*
-env
-env.download
-.tmp
-.next
-.next-isolated
-.git
-.agents
-.claude
-.codex
-.windsurf
-docs
-tests
-test-results
-coverage
-backups
 *.dump
 *.backup
 *.age
@@ -23,13 +9,30 @@ backups
 *.key
 *.pfx
 *.p12
-scripts/phase2-*
-vitest.rehearsal.config.ts
-# Not needed to build or run the website (build:vercel = prisma generate && next build).
-# Separate hosted-worker bundles, operator SQL/tooling and local CLI config stay out of uploads.
-build
-deployment
-scripts
-supabase
-playwright-report
 *.tsbuildinfo
+# Repository-root paths only. A leading slash anchors each pattern to the root;
+# unanchored names also match nested folders (e.g. `supabase` matched src/lib/supabase/).
+/env
+/env.download
+/.tmp/
+/.next/
+/.next-isolated/
+/.git/
+/.agents/
+/.claude/
+/.codex/
+/.windsurf/
+/docs/
+/tests/
+/test-results/
+/coverage/
+/backups/
+/playwright-report/
+/scripts/phase2-*
+/vitest.rehearsal.config.ts
+# Not needed to build or run the website (build:vercel = prisma generate && next build):
+# hosted-worker bundles, operator SQL and local Supabase CLI config. /scripts/ stays uploaded:
+# root vitest.*.rehearsal.config.ts files import scripts/phase3-safety.mjs and Next type-checks them.
+/build/
+/deployment/
+/supabase/
