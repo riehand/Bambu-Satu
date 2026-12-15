@@ -58,17 +58,18 @@ async function approvedContent(db: DB, id?: string) {
   return validateQuestionSet(sets[0]);
 }
 export async function getQuota(participantId: string) {
-  const period = await getActiveAcademicPeriod();
+  return prisma.$transaction(async tx => {
+  const period = await getActiveAcademicPeriod(tx);
   if (!period) throw new AssessmentError("NO_ACTIVE_ACADEMIC_PERIOD", "Belum ada periode akademik aktif. Asesmen belum tersedia.", 404);
   const [completed, inProgress] = await Promise.all([
-    completedCount(prisma, participantId, period.id),
-    prisma.assessmentSession.findFirst({ where: { participantId, academicPeriodId: period.id, status: "IN_PROGRESS" },
+    completedCount(tx, participantId, period.id),
+    tx.assessmentSession.findFirst({ where: { participantId, academicPeriodId: period.id, status: "IN_PROGRESS" },
       select: { id: true, questionSetId: true, updatedAt: true, _count: { select: { answers: true } } } }),
   ]);
   let availability: { code: string; message: string } | null = null;
-  if (!inProgress && !await withinEffectiveDates(prisma, period)) availability = { code: "PERIOD_OUTSIDE_DATES", message: "Periode berada di luar tanggal efektif. Asesmen baru belum dapat dimulai." };
+  if (!inProgress && !await withinEffectiveDates(tx, period)) availability = { code: "PERIOD_OUTSIDE_DATES", message: "Periode berada di luar tanggal efektif. Asesmen baru belum dapat dimulai." };
   // Resume uses the session's immutable content version, not a newer release.
-  try { await approvedContent(prisma, inProgress?.questionSetId); } catch (error) {
+  try { await approvedContent(tx, inProgress?.questionSetId); } catch (error) {
     if (!(error instanceof AssessmentError)) throw error;
     availability = { code: error.code, message: error.message };
   }
@@ -76,6 +77,7 @@ export async function getQuota(participantId: string) {
     completed, remaining: Math.max(0, period.assessmentLimit - completed), inProgressSessionId: inProgress?.id ?? null,
     inProgress: inProgress ? { answered: inProgress._count.answers, total: 35, updatedAt: inProgress.updatedAt.toISOString() } : null,
     availability };
+  });
 }
 export async function startAssessmentSession(participantId: string, processingConsent: boolean) {
   if (processingConsent !== true) throw new AssessmentError("PROCESSING_CONSENT_REQUIRED", "Persetujuan pemrosesan diperlukan.", 422);

@@ -8,7 +8,8 @@ import { loadAssessmentData } from "@/lib/assessment/page-data";
 async function ParticipantDashboardContent() {
   const profile = await requirePageRole("PARTICIPANT");
 
-  const [quota, history] = await Promise.all([loadAssessmentData(() => getQuota(profile.id)), loadAssessmentData(() => getAssessmentHistory(profile.id))]);
+  const quota = await loadAssessmentData(() => getQuota(profile.id));
+  const history = await loadAssessmentData(() => getAssessmentHistory(profile.id));
   return <DashboardView fullName={profile.fullName} quota={quota.data} quotaError={quota.error} quotaErrorCode={quota.code} history={history.data} historyError={history.error} historyErrorCode={history.code}/>;
 }
 
