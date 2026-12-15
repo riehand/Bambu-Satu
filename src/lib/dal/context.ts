@@ -1,7 +1,7 @@
 import "server-only";
 import { cache } from "react";
 import { authFailureCode } from "@/lib/auth/verification";
-import { reportFailure } from "@/lib/diagnostics";
+import { reportFailure, reportTransactionFailure } from "@/lib/diagnostics";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { Prisma, PrismaClient } from "@prisma/client";
 type Auth = { getSession?(): Promise<{data:{session:null|{access_token:string}};error:unknown}>; getUser(jwt?:string): Promise<{data:{user:null|{id:string;email_confirmed_at?:string|null}};error:unknown}> };
@@ -81,18 +81,27 @@ export async function databaseTransaction<T>(work:(tx:Prisma.TransactionClient)=
  if(!state.local||!executionAllowed()||!request||Date.now()-request.verifiedAt>60000)throw new DalError("VERIFIED_REQUEST_REQUIRED");
  if(nested){if(nested.id!==request.id)throw new DalError("CONTEXT_MISMATCH");return work(nested.tx);}
  const runtime=state.local;
+ const started=performance.now();
+ let phase: "ACQUIRE"|"BIND"|"SIGN"|"VERIFY"|"WORK"|"COMMIT"="ACQUIRE";
+ let acquisitionMs:number|undefined,signerMs:number|undefined;
  try { return await runtime.client.$transaction(async tx=>{
+  acquisitionMs=performance.now()-started;phase="BIND";
   const [binding]=await tx.$queryRaw<Array<{pid:number;tx:string;epoch:bigint}>>`SELECT pg_backend_pid() AS pid,pg_current_xact_id()::text AS tx,floor(extract(epoch FROM clock_timestamp()))::bigint AS epoch`;
   const payload=JSON.stringify({aud:runtime.audience??"wellbeing-local-runtime-v1",sub:request.id,pid:String(binding.pid),tx:binding.tx,iat:Number(binding.epoch),exp:Number(binding.epoch)+30,purpose:"interactive"});
-  let mac:string;try{mac=await runtime.sign(payload,request.accessToken);}catch{reportFailure("DAL_SIGNER",new DalError("SIGNER_UNAVAILABLE"));throw new DalError("SIGNER_UNAVAILABLE");}
+  phase="SIGN";const signStarted=performance.now();
+  let mac:string;try{mac=await runtime.sign(payload,request.accessToken);}catch{reportFailure("DAL_SIGNER",new DalError("SIGNER_UNAVAILABLE"));throw new DalError("SIGNER_UNAVAILABLE");}finally{signerMs=performance.now()-signStarted;}
+  phase="VERIFY";
   await tx.$queryRaw`SELECT set_config('wellbeing.claim',${payload},true),set_config('wellbeing.mac',${mac},true)`;
   const [identity]=await tx.$queryRaw<Array<{id:string;role:string}>>`SELECT wb_guard.subject() AS id,wb_guard.actor_role() AS role`;
   if(identity.id!==request.id||!identity.role)throw new DalError("ACTIVE_PROFILE_REQUIRED");
-  return transactions.run({tx,id:identity.id,role:identity.role},()=>work(tx));
+  phase="WORK";
+  const result=await transactions.run({tx,id:identity.id,role:identity.role},()=>work(tx));
+  phase="COMMIT";
+  return result;
  },{isolationLevel:Prisma.TransactionIsolationLevel.ReadCommitted,maxWait:5000,timeout:15000});
  } catch(error) {
   if(error instanceof Error && error.name.startsWith("PrismaClient")){
-   reportFailure("DAL_TRANSACTION",error);
+   reportTransactionFailure(error,{phase,elapsedMs:performance.now()-started,acquisitionMs,signerMs});
    const known=["PERIOD_NOT_FOUND","USER_NOT_FOUND","PERIOD_DUPLICATE","PERIOD_OUTSIDE_DATES","PERIOD_IMMUTABLE","PERIOD_HAS_IN_PROGRESS","ACCOUNT_HAS_ACTIVE_WORK","ADMIN_STATE_CONFLICT","QUOTA_MUST_INCREASE","ADMIN_REASON_REQUIRED","APPOINTMENT_STATE_CONFLICT","CANCELLATION_DEADLINE_PASSED","CANCELLATION_REASON_REQUIRED","APPOINTMENT_SLOT_INCONSISTENT","INVALID_APPOINTMENT_ACTION","STALE_REVISION","REPORT_NOT_GENERATED","REPORT_NOT_READY","SLOT_NOT_AVAILABLE","SLOT_START_PASSED","CHECK_INS_REQUIRED","CONSULTATION_ALREADY_STARTED","CONSULTATION_WINDOW_ENDED","CONSULTATION_NOT_OPEN","CONSULTATION_TERMINAL","CONSULTATION_INCONSISTENT","CONSULTATION_POLICY_PENDING","CHAT_CLOSED","IDEMPOTENCY_CONFLICT","INVALID_CURSOR"];
    const code=known.find(value=>error.message.includes(value));
    const sqlstate=error instanceof Prisma.PrismaClientKnownRequestError?error.meta?.code:undefined;

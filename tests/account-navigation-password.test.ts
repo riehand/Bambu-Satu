@@ -3,11 +3,12 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 // Post-deployment hotfix: session-aware back navigation on public pages and the
 // own-password change for every role. Synthetic identities only; no network.
 const mocks = vi.hoisted(() => ({
-  profile: vi.fn(), cookies: vi.fn(), report: vi.fn(),
+  profile: vi.fn(), cookies: vi.fn(), report: vi.fn(), connection: vi.fn(),
   verifierSignIn: vi.fn(), verifierSignOut: vi.fn(), createVerifier: vi.fn(),
   updateUser: vi.fn(), sessionSignOut: vi.fn(),
 }));
 vi.mock("next/headers", () => ({ cookies: async () => ({ getAll: mocks.cookies }) }));
+vi.mock("next/server", async importOriginal => ({ ...await importOriginal<typeof import("next/server")>(), connection: mocks.connection }));
 vi.mock("next/navigation", () => ({ unstable_rethrow: () => {}, redirect: (url: string) => { throw new Error(`REDIRECT:${url}`); } }));
 vi.mock("@/lib/diagnostics", () => ({ reportFailure: mocks.report }));
 vi.mock("@/lib/auth/session", async importOriginal => ({ ...await importOriginal<typeof import("@/lib/auth/session")>(), getCurrentProfile: mocks.profile }));
@@ -47,6 +48,17 @@ beforeEach(() => {
 });
 
 describe("back navigation from /help and /privacy", () => {
+  it("waits for an incoming request before resolving session or profile", async () => {
+    let release!: () => void;
+    mocks.connection.mockReturnValue(new Promise<void>(resolve => { release = resolve; }));
+    const target = visitorBackTarget();
+    await Promise.resolve();
+    expect(mocks.connection).toHaveBeenCalledOnce();
+    expect(mocks.cookies).not.toHaveBeenCalled();
+    expect(mocks.profile).not.toHaveBeenCalled();
+    release();
+    expect(await target).toBe("participant");
+  });
   it("sends visitors without a session cookie to the landing page without contacting Auth", async () => {
     mocks.cookies.mockReturnValue([{ name: "wb-theme", value: "dark" }, { name: "wb-locale", value: "en" }]);
     expect(await visitorBackTarget()).toBe("home");

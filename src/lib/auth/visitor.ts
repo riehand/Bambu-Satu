@@ -1,5 +1,6 @@
 import "server-only";
 import { cookies } from "next/headers";
+import { connection } from "next/server";
 import { unstable_rethrow } from "next/navigation";
 import { reportFailure } from "@/lib/diagnostics";
 import { AuthError, getCurrentProfile } from "./session";
@@ -25,6 +26,7 @@ const SESSION_COOKIE = /^sb-[A-Za-z0-9_-]+-auth-token(\.\d+)?$/;
  *   as a logout and never clears cookies.
  */
 export async function visitorBackTarget(): Promise<VisitorBackTarget> {
+  await connection();
   const store = await cookies();
   if (!store.getAll().some(cookie => SESSION_COOKIE.test(cookie.name))) return "home";
   try {
