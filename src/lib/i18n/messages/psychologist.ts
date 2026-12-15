@@ -3,11 +3,11 @@
 // translated.
 const id = {
   shell: {
-    nav: { overview: "Ringkasan", appointments: "Janji & laporan bersama", availability: "Ketersediaan", profile: "Profil saya", help: "Bantuan" },
+    nav: { overview: "Ringkasan", appointments: "Janji & laporan bersama", availability: "Ketersediaan", profile: "Profil saya", account: "Akun & keamanan", help: "Bantuan" },
     section: "RUANG PSIKOLOG",
     navLabel: "Navigasi psikolog",
     breadcrumbRoot: "Ruang psikolog",
-    breadcrumbs: { overview: "Dashboard", profile: "Profil saya" },
+    breadcrumbs: { overview: "Dashboard", profile: "Profil saya", account: "Akun & keamanan" },
     role: "Psikolog",
   },
   dashboard: {
@@ -93,11 +93,11 @@ const id = {
 
 const en: typeof id = {
   shell: {
-    nav: { overview: "Overview", appointments: "Appointments & shared reports", availability: "Availability", profile: "My profile", help: "Help" },
+    nav: { overview: "Overview", appointments: "Appointments & shared reports", availability: "Availability", profile: "My profile", account: "Account & security", help: "Help" },
     section: "PSYCHOLOGIST SPACE",
     navLabel: "Psychologist navigation",
     breadcrumbRoot: "Psychologist space",
-    breadcrumbs: { overview: "Dashboard", profile: "My profile" },
+    breadcrumbs: { overview: "Dashboard", profile: "My profile", account: "Account & security" },
     role: "Psychologist",
   },
   dashboard: {

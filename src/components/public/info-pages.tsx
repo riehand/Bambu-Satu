@@ -1,13 +1,14 @@
 "use client";
 import Link from "next/link";
-import { BackLink } from "@/components/back-navigation";
 import { Brand } from "@/components/participant/icons";
 import { PreferenceControls } from "@/components/preferences/preference-controls";
 import { useI18n } from "@/components/preferences/preference-provider";
 
-function PublicFrame({ children }: { children: React.ReactNode }) {
+// `back` is resolved on the server from the verified session (see VisitorBackLink):
+// visitors return to the landing page, signed-in users to their own dashboard.
+function PublicFrame({ back, children }: { back: React.ReactNode; children: React.ReactNode }) {
   const { t } = useI18n();
-  return <div className="wb-app"><main className="wb-main wb-public-main"><div className="wb-public-top"><Link href="/" aria-label={t.common.homeLabel}><Brand/></Link><PreferenceControls/></div><BackLink target="home"/>{children}</main></div>;
+  return <div className="wb-app"><main className="wb-main wb-public-main"><div className="wb-public-top"><Link href="/" aria-label={t.common.homeLabel}><Brand/></Link><PreferenceControls/></div>{back}{children}</main></div>;
 }
 /** Shown with policy wording in a language other than the Indonesian reference text. */
 function TranslationNotice() {
@@ -15,10 +16,10 @@ function TranslationNotice() {
   return locale === "id" ? null : <p className="wb-notice wb-translation-note" role="note">{t.public.translationNotice}</p>;
 }
 
-export function HelpView() {
+export function HelpView({ back }: { back: React.ReactNode }) {
   const { t } = useI18n();
   const h = t.public.help;
-  return <PublicFrame>
+  return <PublicFrame back={back}>
     <div className="wb-page-heading"><h1>{h.title}</h1><p>{h.lead}</p></div>
     <TranslationNotice/>
     <section className="wb-card"><h2>{h.account.title}</h2><p>{h.account.text}</p><Link className="wb-button secondary" href="/auth/login">{h.account.action}</Link></section>
@@ -32,10 +33,10 @@ export function HelpView() {
   </PublicFrame>;
 }
 
-export function PrivacyView() {
+export function PrivacyView({ back }: { back: React.ReactNode }) {
   const { t } = useI18n();
   const p = t.public.privacy;
-  return <PublicFrame>
+  return <PublicFrame back={back}>
     <div className="wb-page-heading"><h1>{p.title}</h1><p>{p.lead}</p></div>
     <TranslationNotice/>
     <section className="wb-card"><h2>{p.private.title}</h2><p>{p.private.text}</p></section>

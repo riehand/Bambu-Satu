@@ -46,5 +46,7 @@ export async function proxy(request: NextRequest) {
 }
 
 export const config = {
-  matcher: ["/participant/:path*", "/psychologist/:path*", "/admin/:path*", "/auth/:path*", "/api/:path*"],
+  // /help and /privacy stay public; they are matched only so an expiring session is
+  // refreshed (and persisted) before their server-resolved back link reads it.
+  matcher: ["/participant/:path*", "/psychologist/:path*", "/admin/:path*", "/auth/:path*", "/api/:path*", "/help", "/privacy"],
 };

@@ -14,9 +14,10 @@ export const PSYCHOLOGIST_NAV = [
   { key: "appointments", href: "/psychologist/dashboard#appointments" },
   { key: "availability", href: "/psychologist/dashboard#availability" },
   { key: "profile", href: "/psychologist/profile" },
+  { key: "account", href: "/psychologist/account" },
   { key: "help", href: "/help" },
 ] as const;
-export type PsychologistPage = "overview" | "profile";
+export type PsychologistPage = "overview" | "profile" | "account";
 
 export function WorkspaceShell({ fullName, current = "overview", children }: { fullName: string; current?: PsychologistPage; children: React.ReactNode }) {
   const { t } = useI18n();

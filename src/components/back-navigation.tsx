@@ -12,6 +12,8 @@ const destinations = {
   directory: "/participant/psychologists",
   appointments: "/participant/appointments",
   psychologist: "/psychologist/dashboard#overview",
+  psychologistDashboard: "/psychologist/dashboard",
+  adminDashboard: "/admin/dashboard",
 } as const;
 export type BackDestination = keyof typeof destinations;
 // A query suffix is only ever appended to a fixed internal destination, and only
@@ -22,6 +24,10 @@ export function BackLink({ target, search }: { target: BackDestination; search?:
   const href = destinations[target];
   const suffix = search && SAFE_SEARCH.test(search) && !href.includes("#") ? search : "";
   return <Link className="wb-back" href={`${href}${suffix}`}><Icon name="arrow"/>{t.common.back[target]}</Link>;
+}
+/** Holds the back link's space while a server-resolved destination streams in. */
+export function BackPlaceholder() {
+  return <span className="wb-back-placeholder" aria-hidden="true"/>;
 }
 export function BackAction({ children, onClick, disabled = false }: { children: React.ReactNode; onClick: () => void; disabled?: boolean }) {
   return <button className="wb-back" type="button" disabled={disabled} onClick={onClick}><Icon name="arrow"/>{children}</button>;

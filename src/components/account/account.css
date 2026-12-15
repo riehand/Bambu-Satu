@@ -1,0 +1,36 @@
+/* Global, prefixed classes (CSS Modules are not scoped in this build; see back-navigation.css).
+   Colours come only from theme tokens, so light and dark themes both apply. */
+.wb-account{max-width:640px;width:100%}
+.wb-account-heading h1{font-size:1.75rem;font-weight:700;color:var(--wb-ink);margin:0 0 .5rem}
+.wb-account-heading p{color:var(--wb-muted);margin:0 0 1.5rem;line-height:1.6}
+.wb-account-card{background:var(--wb-surface);border:1px solid var(--wb-border);border-radius:1rem;padding:1.5rem;color:var(--wb-ink)}
+.wb-account-card h2{font-size:1.2rem;font-weight:700;margin:0 0 .25rem}
+.wb-account-card fieldset{border:0;margin:0;padding:0;min-width:0}
+.wb-account-intro{color:var(--wb-muted);margin:0 0 1.25rem}
+.wb-account-field{display:flex;flex-direction:column;gap:.375rem;margin-bottom:1rem}
+.wb-account-field label{font-weight:600}
+.wb-account-input{display:flex;gap:.5rem;align-items:stretch}
+.wb-account-input input{flex:1;min-width:0;min-height:44px;padding:.5rem .75rem;border:1px solid var(--wb-input-border);border-radius:.5rem;background:var(--wb-surface);color:var(--wb-ink);font:inherit}
+.wb-account-input input:focus-visible,.wb-account-toggle:focus-visible,.wb-account-submit:focus-visible,.wb-account-alert a:focus-visible{outline:3px solid var(--wb-focus);outline-offset:2px}
+.wb-account-input input[aria-invalid="true"]{border-color:var(--wb-danger)}
+.wb-account-toggle{min-height:44px;min-width:5.5rem;padding:.5rem .75rem;border:1px solid var(--wb-border);border-radius:.5rem;background:var(--wb-surface-sunken);color:var(--wb-ink);font:inherit;font-weight:600;cursor:pointer}
+.wb-account-error{color:var(--wb-danger);font-size:.875rem}
+.wb-account-rules{background:var(--wb-surface-sunken);border-radius:.75rem;padding:.75rem 1rem;margin:-.25rem 0 1rem;font-size:.9rem;color:var(--wb-muted)}
+.wb-account-rules p{margin:0 0 .25rem;font-weight:600;color:var(--wb-ink)}
+.wb-account-rules ul{list-style:none;margin:0;padding:0;display:grid;gap:.2rem}
+.wb-account-rules li{display:flex;gap:.5rem}
+.wb-account-rules li.is-met{color:var(--wb-success-ink)}
+.wb-account-sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.wb-account-success{background:var(--wb-success-bg);color:var(--wb-success-ink);border-radius:.75rem;padding:.75rem 1rem;margin:0 0 1rem}
+.wb-account-alert{background:var(--wb-danger-bg);color:var(--wb-danger-ink);border-radius:.75rem;padding:.75rem 1rem;margin:0 0 1rem}
+.wb-account-alert p{margin:0}
+.wb-account-alert a{color:inherit;font-weight:600;text-decoration:underline}
+.wb-account-actions{display:flex;justify-content:flex-end}
+.wb-account-submit{min-height:44px;padding:.625rem 1.25rem;border:0;border-radius:999px;background:var(--wb-primary);color:var(--wb-on-primary);font:inherit;font-weight:600;cursor:pointer}
+.wb-account-submit:hover{background:var(--wb-primary-hover)}
+.wb-account-submit:disabled,.wb-account-toggle:disabled{background:var(--wb-disabled-bg);color:var(--wb-disabled-ink);cursor:wait}
+@media (max-width:480px){.wb-account-card{padding:1rem}.wb-account-actions{justify-content:stretch}.wb-account-submit{width:100%}}
+/* Super Admin account page: no console sidebar, so drop its two-tone background. */
+.admin-page.wb-account-admin{background:var(--wb-mint)}
+.wb-account-page{display:flex;justify-content:center;padding:32px 18px}
+.admin-header .admin-account-link{color:var(--wb-green);font-weight:600;text-decoration:underline;text-underline-offset:4px;min-height:44px;display:inline-flex;align-items:center}

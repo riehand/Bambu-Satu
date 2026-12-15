@@ -8,6 +8,7 @@ import services from "./messages/services";
 import psychologist from "./messages/psychologist";
 import booking from "./messages/booking";
 import admin from "./messages/admin";
+import account from "./messages/account";
 
 /*
  * Centralised interface catalogs (Phase 9 Sprint 4). Each area module keeps the
@@ -17,7 +18,7 @@ import admin from "./messages/admin";
  * they come from the database or their own versioned source and are never
  * translated here.
  */
-const areas = { common, auth, public: publicPages, assessment, participant, services, psychologist, booking, admin } as const;
+const areas = { common, auth, public: publicPages, assessment, participant, services, psychologist, booking, admin, account } as const;
 type Areas = typeof areas;
 export type Dictionary = { [K in keyof Areas]: Areas[K]["id"] };
 

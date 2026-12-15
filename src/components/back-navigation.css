@@ -8,3 +8,4 @@
 :is(a,button).wb-back.wb-back:hover{text-decoration-thickness:2px}
 :is(a,button).wb-back.wb-back:focus-visible{outline:3px solid var(--wb-green);outline-offset:4px;border-radius:4px}
 :is(a,button).wb-back.wb-back:disabled{opacity:.6;cursor:wait}
+.wb-back-placeholder{display:block;min-height:44px;margin-bottom:.75rem}

@@ -37,7 +37,7 @@ export function ParticipantShell({ fullName, userType, children }: { fullName: s
     return () => { document.body.style.overflow = previousOverflow; document.removeEventListener("keydown", onKey); media.removeEventListener("change", onResize); menuButton?.focus(); };
   }, [open]);
   // Navigation is keyed by route, so the active item does not depend on the interface language.
-  const links = [{ href: "/participant/dashboard", key: "dashboard" }, { href: "/participant/assessment", key: "assessment" }, { href: "/participant/history", key: "history" }, { href: "/participant/psychologists", key: "psychologists" }, { href: "/participant/appointments", key: "appointments" }, { href: "/participant/privacy", key: "privacy" }] as const;
+  const links = [{ href: "/participant/dashboard", key: "dashboard" }, { href: "/participant/assessment", key: "assessment" }, { href: "/participant/history", key: "history" }, { href: "/participant/psychologists", key: "psychologists" }, { href: "/participant/appointments", key: "appointments" }, { href: "/participant/privacy", key: "privacy" }, { href: "/participant/account", key: "account" }] as const;
   const active = pathname.endsWith("/results") ? "history" : links.find(l => pathname.startsWith(l.href))?.key ?? "dashboard";
   const focused = /^\/participant\/assessment\/[^/]+$/.test(pathname);
   if (focused) return <div className="wb-app">{children}</div>;

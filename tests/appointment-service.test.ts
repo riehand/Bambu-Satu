@@ -72,6 +72,16 @@ it("creates a PENDING booking and reservation with consent, without starting a c
   expect(mocks.auditCreate).toHaveBeenCalledWith({ data: expect.objectContaining({ consentId, actorType: "USER", actorUserId: participantId, action: "GRANTED" }) });
 });
 
+it("refuses to book a deactivated psychologist and keeps the slot untouched", async () => {
+  // A deactivated account no longer matches role PSYCHOLOGIST + is_active.
+  mocks.userFindFirst.mockResolvedValue(null);
+  await expect(createAppointment(participantId, request())).rejects.toMatchObject({ code: "PSYCHOLOGIST_NOT_FOUND", status: 404 });
+  expect(mocks.userFindFirst).toHaveBeenCalledWith(expect.objectContaining({ where: { id: psychologistId, role: "PSYCHOLOGIST", isActive: true } }));
+  expect(mocks.slotUpdate).not.toHaveBeenCalled();
+  expect(mocks.appointmentCreate).not.toHaveBeenCalled();
+  expect(mocks.consentCreate).not.toHaveBeenCalled();
+});
+
 it("rejects missing affirmative booking consent before opening a transaction", async () => {
   await expect(createAppointment(participantId, request(false))).rejects.toMatchObject({ code: "REPORT_CONSENT_REQUIRED", status: 403 });
   expect(mocks.transaction).not.toHaveBeenCalled();

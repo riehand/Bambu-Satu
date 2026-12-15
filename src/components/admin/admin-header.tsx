@@ -7,5 +7,5 @@ import { useI18n } from "@/components/preferences/preference-provider";
 
 export function AdminHeader({ fullName }: { fullName: string }) {
   const { t } = useI18n();
-  return <><a className="wb-skip" href="#admin-main">{t.admin.skip}</a><header className="admin-header"><Link href="/admin/dashboard" aria-label={t.admin.homeLabel}><Brand/></Link><span>{fullName}</span><PreferenceControls/><LogoutButton/></header></>;
+  return <><a className="wb-skip" href="#admin-main">{t.admin.skip}</a><header className="admin-header"><Link href="/admin/dashboard" aria-label={t.admin.homeLabel}><Brand/></Link><span>{fullName}</span><Link href="/admin/account" className="admin-account-link">{t.account.nav}</Link><PreferenceControls/><LogoutButton/></header></>;
 }

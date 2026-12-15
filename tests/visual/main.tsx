@@ -91,8 +91,8 @@ else if(view==="psychologist-profile"){
   content=<PsychologistProfileView fullName="Psikolog Uji Sintetis" profile={persistedProfile??profile} unavailable={state==="unavailable"}/>;
 }
 else if(view==="landing") content=<LandingView/>;
-else if(view==="help") content=<HelpView/>;
-else if(view==="public-privacy") content=<PrivacyView/>;
+else if(view==="help") content=<HelpView back={<BackLink target="home"/>}/>;
+else if(view==="public-privacy") content=<PrivacyView back={<BackLink target="home"/>}/>;
 else if(view==="login") content=<LoginPage/>;
 else if(view==="register") content=<RegisterPage/>;
 else if(view==="admin-full") content=<><AdminHeader fullName="Admin Uji Sintetis"/><AdminConsole today="2030-01-31" from="2030-01-01"/></>;

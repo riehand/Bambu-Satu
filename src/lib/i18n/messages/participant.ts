@@ -1,7 +1,7 @@
 // Participant workspace interface copy (shell, dashboard, history, privacy hub).
 const id = {
   shell: {
-    nav: { dashboard: "Ringkasan", assessment: "Asesmen", history: "Riwayat", psychologists: "Psikolog", appointments: "Janji konsultasi", privacy: "Persetujuan & privasi" },
+    nav: { dashboard: "Ringkasan", assessment: "Asesmen", history: "Riwayat", psychologists: "Psikolog", appointments: "Janji konsultasi", privacy: "Persetujuan & privasi", account: "Akun & keamanan" },
     navLabel: "Navigasi peserta",
     close: "Tutup",
     closeMenu: "Tutup menu",
@@ -100,7 +100,7 @@ const id = {
 
 const en: typeof id = {
   shell: {
-    nav: { dashboard: "Overview", assessment: "Assessment", history: "History", psychologists: "Psychologists", appointments: "Appointments", privacy: "Consent & privacy" },
+    nav: { dashboard: "Overview", assessment: "Assessment", history: "History", psychologists: "Psychologists", appointments: "Appointments", privacy: "Consent & privacy", account: "Account & security" },
     navLabel: "Participant navigation",
     close: "Close",
     closeMenu: "Close menu",
