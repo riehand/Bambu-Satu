@@ -25,3 +25,11 @@ backups
 *.p12
 scripts/phase2-*
 vitest.rehearsal.config.ts
+# Not needed to build or run the website (build:vercel = prisma generate && next build).
+# Separate hosted-worker bundles, operator SQL/tooling and local CLI config stay out of uploads.
+build
+deployment
+scripts
+supabase
+playwright-report
+*.tsbuildinfo

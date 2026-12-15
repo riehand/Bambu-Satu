@@ -1,12 +1,17 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { useI18n } from "@/components/preferences/preference-provider";
+import { dictionaries, type Dictionary } from "@/lib/i18n";
 
-export function appointmentStatus(status: string) {
-  return ({ PENDING: "Menunggu persetujuan psikolog", REJECTED: "Ditolak", RESCHEDULED: "Dijadwalkan ulang", CONFIRMED: "Dikonfirmasi", IN_PROGRESS: "Berlangsung", COMPLETED: "Selesai", CANCELLED: "Dibatalkan", NO_SHOW: "Tidak hadir", REQUESTED: "Diajukan" } as Record<string, string>)[status] ?? status;
+/** Label for a stored appointment status; the enum value itself is never translated. */
+export function appointmentStatus(status: string, t: Dictionary = dictionaries.id) {
+  return t.services.status[status] ?? status;
 }
+export function useAppointmentStatus() { const { t } = useI18n(); return (status: string) => appointmentStatus(status, t); }
 
 export function useAppointmentFilter<T extends { status: string; scheduledEndAt: string }>(items: T[]) {
+  const f = useI18n().t.services.filter;
   const [filter, setFilter] = useState("upcoming");
   const [now, setNow] = useState<number | null>(null);
   useEffect(() => {
@@ -18,12 +23,12 @@ export function useAppointmentFilter<T extends { status: string; scheduledEndAt:
     const past = ["COMPLETED", "CANCELLED", "REJECTED", "RESCHEDULED", "NO_SHOW"].includes(item.status) || (now !== null && new Date(item.scheduledEndAt).getTime() <= now);
     return filter === "all" || (filter === "history" ? past : !past);
   });
-  const controls = <div role="group" aria-label="Filter janji konsultasi" style={{ display: "flex", flexWrap: "wrap", gap: 8, marginBlock: 16 }}>
-    {[["upcoming", "Mendatang"], ["history", "Riwayat"], ["all", "Semua"]].map(([value, label]) => <button key={value} className="wb-button secondary ph-button" type="button" aria-pressed={filter === value} onClick={() => setFilter(value)}>{label}</button>)}
+  const controls = <div role="group" aria-label={f.label} style={{ display: "flex", flexWrap: "wrap", gap: 8, marginBlock: 16 }}>
+    {([["upcoming", f.upcoming], ["history", f.history], ["all", f.all]] as const).map(([value, label]) => <button key={value} className="wb-button secondary ph-button" type="button" aria-pressed={filter === value} onClick={() => setFilter(value)}>{label}</button>)}
   </div>;
   return { visible, controls };
 }
 
 export function AppointmentPolicyNotice() {
-  return <p className="wb-muted">Permintaan baru menunggu persetujuan psikolog. Peserta dapat membatalkan paling lambat 24 jam sebelum sesi; psikolog sebelum sesi dimulai dengan alasan. Ubah jadwal dilakukan melalui pembatalan dan pemesanan baru.</p>;
+  return <p className="wb-muted">{useI18n().t.services.policy}</p>;
 }

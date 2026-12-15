@@ -6,23 +6,35 @@ import type { ConsultationAction, ConsultationRole, Eligibility } from "@/lib/co
 import "./dashboard.css";
 import { ConsultationChat } from "./chat-panel";
 
-const time = (value: string) => new Intl.DateTimeFormat("id-ID", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Jakarta" }).format(new Date(value));
-const labels: Record<string, string> = {
-  CONFIRMED: "Dikonfirmasi", SCHEDULED: "Terjadwal", READY: "Siap dimulai", IN_PROGRESS: "Berlangsung",
-  COMPLETED: "Selesai", CLOSED: "Ditutup", CANCELLED: "Dibatalkan", RESCHEDULED: "Dijadwalkan ulang",
-  NO_SHOW: "Tidak hadir", PARTICIPANT_LATE: "Peserta terlambat", PSYCHOLOGIST_LATE: "Psikolog terlambat",
-  PENDING: "Menunggu persetujuan", REJECTED: "Ditolak", WINDOW_ENDED: "Waktu jadwal berakhir", INCONSISTENT: "Perlu pemeriksaan data",
-};
+import { useI18n } from "@/components/preferences/preference-provider";
+import { LocalizedError, apiErrorText, useLocalizedText } from "@/components/preferences/localized-text";
+import { formatDate } from "@/lib/i18n/format";
+import { dictionaries } from "@/lib/i18n";
 
 export function ConsultationDashboard({ role }: { role: ConsultationRole }) {
   return <Dashboard key={role} role={role}/>;
 }
 
 function Dashboard({ role }: { role: ConsultationRole }) {
+  const { t, locale } = useI18n();
+  const c = t.services.consultation;
+  const labels = t.services.consultationStatus;
+  const codes = t.services.codes;
+  const time = (value: string) => formatDate(value, locale, { dateStyle: "medium", timeStyle: "short" });
+  // Server eligibility reasons are Indonesian; other languages map their stable code and
+  // never show the raw server sentence.
+  const reasonText = (eligibility: Eligibility) => locale === "id" ? eligibility.reason : (eligibility.code ? codes[eligibility.code] : undefined) ?? c.reasonUnavailable;
+  // Known policy notices are matched to catalog text; any other notice is institutional
+  // wording and is shown as given, marked as Indonesian, rather than guessed.
+  const noticeText = (notice: string) => locale === "id" ? notice
+    : notice === dictionaries.id.services.consultation.devNotice ? c.devNotice
+    : notice === dictionaries.id.services.codes.CONSULTATION_POLICY_PENDING ? codes.CONSULTATION_POLICY_PENDING
+    : <span lang="id">{notice}</span>;
   const [data, setData] = useState<ConsultationList | null>(null);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState("");
-  const [message, setMessage] = useState("");
+  // Messages are resolved at render time, so they follow a language switch.
+  const [error, setError] = useLocalizedText();
+  const [message, setMessage] = useLocalizedText();
   const [pending, setPending] = useState<string | null>(null);
   const [stale, setStale] = useState(false);
   const [chatAppointment, setChatAppointment] = useState<string | null>(null);
@@ -42,14 +54,14 @@ function Dashboard({ role }: { role: ConsultationRole }) {
     readController.current = controller;
     return fetch("/api/consultations", { cache: "no-store", signal: controller.signal }).then(async response => {
       const result = await response.json();
-      if (!response.ok || !result.success) throw new Error(result.error?.message || "Status konsultasi belum dapat dimuat.");
+      if (!response.ok || !result.success) throw new LocalizedError(apiErrorText(result, response.status, t => t.services.consultation.loadFailed, t => t.services.codes));
       if (mounted.current && version === sequence.current && !controller.signal.aborted) { dataRef.current = result.data; setData(result.data); setStale(false); setError(""); }
     }).catch(cause => {
       if (mounted.current && version === sequence.current && !controller.signal.aborted) {
-        setStale(true); setError(cause instanceof Error ? cause.message : "Status konsultasi belum dapat dimuat.");
+        setStale(true); setError(cause instanceof LocalizedError ? cause.text : t => t.services.consultation.loadFailed);
       }
     }).finally(() => { if (readController.current === controller) reading.current = false; if (mounted.current && version === sequence.current && !controller.signal.aborted) setLoading(false); });
-  }, []);
+  }, [setError]);
 
   useEffect(() => {
     mounted.current = true;
@@ -63,7 +75,7 @@ function Dashboard({ role }: { role: ConsultationRole }) {
 
   async function act(item: ConsultationDTO, action: ConsultationAction) {
     if (busy.current || stale || loading) return;
-    if (action === "end" && !window.confirm("Akhiri konsultasi sekarang? Akses laporan melalui janji ini akan berakhir. Persetujuan mandiri tetap terpisah.")) return;
+    if (action === "end" && !window.confirm(c.endConfirm)) return;
     busy.current = true;
     ++sequence.current; readController.current?.abort(); reading.current = false;
     const controller = new AbortController(); writeController.current = controller;
@@ -73,57 +85,60 @@ function Dashboard({ role }: { role: ConsultationRole }) {
         method: "POST", headers: { "content-type": "application/json" }, body: "{}", signal: controller.signal,
       });
       const result = await response.json();
-      if (!response.ok || !result.success) throw new Error(result.error?.message || "Status sesi berubah. Muat ulang sebelum mencoba lagi.");
+      if (!response.ok || !result.success) throw new LocalizedError(apiErrorText(result, response.status, t => t.services.consultation.changed, t => t.services.codes));
       if (!mounted.current) return;
       // Only server-confirmed evidence is displayed; never optimistically invent a start/end.
       setData(current => current ? { ...current, items: current.items.map(row => row.appointmentId === item.appointmentId ? result.data : row) } : current);
-      setMessage(result.data.endedAt && action !== "end" ? "Sesi telah ditutup oleh server. Muat ulang status untuk melihat hasilnya." : action === "end" ? "Konsultasi selesai." : action === "start" ? "Konsultasi telah dimulai." : "Check-in telah tercatat.");
+      const done = result.data.endedAt && action !== "end" ? "closedByServer" : action === "end" ? "ended" : action === "start" ? "started" : "checkedIn";
+      setMessage(t => t.services.consultation[done]);
       await load();
     } catch (cause) {
-      if (mounted.current && !controller.signal.aborted) { setStale(true); setError(cause instanceof Error ? cause.message : "Permintaan belum dapat diproses."); }
+      if (mounted.current && !controller.signal.aborted) { setStale(true); setError(cause instanceof LocalizedError ? cause.text : t => t.services.consultation.failed); }
     } finally { busy.current = false; if (mounted.current) setPending(null); }
   }
   const buttonClass = role === "PARTICIPANT" ? "wb-button secondary" : "ph-button";
-  const groups = [{ history: false, title: "Konsultasi mendatang dan berlangsung" }, { history: true, title: "Riwayat konsultasi" }];
+  // Refresh and chat toggles are secondary: lifecycle actions keep the primary weight.
+  const quietClass = role === "PARTICIPANT" ? "wb-button secondary" : "ph-button secondary";
+  const groups = [{ history: false, title: c.upcoming }, { history: true, title: c.history }];
   function actionButton(item: ConsultationDTO, action: ConsultationAction, text: string, eligibility: Eligibility) {
     const reasonId = `${item.appointmentId}-${action}-reason`;
     return <div className="consultation-action">
       <button type="button" className={buttonClass} disabled={!eligibility.allowed || loading || stale || pending !== null}
         aria-describedby={eligibility.reason ? reasonId : undefined} onClick={() => void act(item, action)}>{text}</button>
-      {eligibility.reason && <small id={reasonId}>{eligibility.reason}</small>}
+      {eligibility.reason && <small id={reasonId}>{reasonText(eligibility)}</small>}
     </div>;
   }
-  return <section className={`${role === "PARTICIPANT" ? "wb-card" : "ph-card"} consultation-dashboard`} aria-label="Lifecycle konsultasi" aria-busy={loading || pending !== null}>
-    <div className="consultation-heading"><h2>Ruang konsultasi</h2><button type="button" className={buttonClass} disabled={loading || pending !== null} onClick={() => { setLoading(true); void load(); }}>Muat ulang status</button></div>
-    {data?.policyNotice && <p className="consultation-notice">{data.policyNotice}</p>}
-    {loading && <p role="status">Memuat status konsultasi...</p>}
-    {pending && <p role="status">Menyimpan perubahan konsultasi...</p>}
-    {error && <p className="wb-error" role="alert">{error} Gunakan Muat ulang status untuk mencoba lagi.</p>}
+  return <section className={`${role === "PARTICIPANT" ? "wb-card" : "ph-card"} consultation-dashboard`} aria-label={c.region} aria-busy={loading || pending !== null}>
+    <div className="consultation-heading"><h2>{c.title}</h2><button type="button" className={quietClass} disabled={loading || pending !== null} onClick={() => { setLoading(true); void load(); }}>{c.reload}</button></div>
+    {data?.policyNotice && <p className="consultation-notice">{noticeText(data.policyNotice)}</p>}
+    {loading && <p role="status">{c.loading}</p>}
+    {pending && <p role="status">{c.saving}</p>}
+    {error && <p className="wb-error" role="alert">{error} {c.retryHint}</p>}
     {message && <p role="status">{message}</p>}
-    {data && groups.map(group => <div key={group.title} className="consultation-group"><h3>{group.title}</h3>
+    {data && groups.map(group => <div key={String(group.history)} className="consultation-group"><h3>{group.title}</h3>
       {data.items.filter(item => item.history === group.history).map(item => <article className="consultation-entry" key={item.appointmentId}>
         <h4>{item.counterpartName}</h4>
         <p>{time(item.scheduledStartAt)} – {time(item.scheduledEndAt)} WIB</p>
-        <p>Janji: {labels[item.appointmentStatus] ?? item.appointmentStatus} · Sesi: <strong>{labels[item.effectiveStatus] ?? item.effectiveStatus}</strong></p>
-        {item.effectiveStatus === "WINDOW_ENDED" && <p>Waktu sesi telah berakhir. Status tersimpan: {labels[item.sessionStatus ?? ""] ?? "Tidak tersedia"}. Penutupan otomatis belum dijalankan.</p>}
-        {!item.endedAt && item.sessionStatus === "SCHEDULED" && <p role="status">{item.participantCheckedInAt ? "Menunggu psikolog check-in." : item.psychologistCheckedInAt ? "Menunggu peserta check-in." : "Kedua pihak belum check-in."}</p>}
-        {item.effectiveStatus === "READY" && <p role="status">Kedua pihak sudah check-in. Psikolog dapat memulai sesi saat jadwal dimulai.</p>}
-        {item.effectiveStatus === "PSYCHOLOGIST_LATE" && <p role="status">Psikolog belum check-in setelah batas keterlambatan. Status diperbarui oleh server.</p>}
-        {item.endedAt && <p>Sesi diakhiri oleh {item.endedBy === "PSYCHOLOGIST" ? "psikolog" : "sistem"}. {item.endReason === "SCHEDULED_END_REACHED" ? "Waktu terjadwal telah berakhir." : item.endReason === "PSYCHOLOGIST_NO_SHOW" ? "Psikolog tidak hadir dalam batas waktu." : item.endReason === "PSYCHOLOGIST_COMPLETED" ? "Konsultasi dinyatakan selesai." : "Sesi telah ditutup."}</p>}
+        <p>{c.appointment}: {labels[item.appointmentStatus] ?? item.appointmentStatus} · {c.session}: <strong>{labels[item.effectiveStatus] ?? item.effectiveStatus}</strong></p>
+        {item.effectiveStatus === "WINDOW_ENDED" && <p>{c.windowEnded(labels[item.sessionStatus ?? ""] ?? c.notAvailable)}</p>}
+        {!item.endedAt && item.sessionStatus === "SCHEDULED" && <p role="status">{item.participantCheckedInAt ? c.waitPsychologist : item.psychologistCheckedInAt ? c.waitParticipant : c.noneChecked}</p>}
+        {item.effectiveStatus === "READY" && <p role="status">{c.ready}</p>}
+        {item.effectiveStatus === "PSYCHOLOGIST_LATE" && <p role="status">{c.psychologistLate}</p>}
+        {item.endedAt && <p>{c.endedBy(item.endedBy === "PSYCHOLOGIST" ? c.byPsychologist : c.bySystem)} {c.endReasons[item.endReason ?? ""] ?? c.endReasons.other}</p>}
         <dl className="consultation-times">
-          <div><dt>Check-in peserta</dt><dd>{item.participantCheckedInAt ? `${time(item.participantCheckedInAt)} WIB` : "Belum tercatat"}</dd></div>
-          <div><dt>Check-in psikolog</dt><dd>{item.psychologistCheckedInAt ? `${time(item.psychologistCheckedInAt)} WIB` : "Belum tercatat"}</dd></div>
-          <div><dt>Mulai aktual</dt><dd>{item.startedAt ? `${time(item.startedAt)} WIB` : "Belum dimulai"}</dd></div>
-          <div><dt>Selesai aktual</dt><dd>{item.endedAt ? `${time(item.endedAt)} WIB` : "Belum tercatat"}</dd></div>
+          <div><dt>{c.participantCheckIn}</dt><dd>{item.participantCheckedInAt ? `${time(item.participantCheckedInAt)} WIB` : c.notRecorded}</dd></div>
+          <div><dt>{c.psychologistCheckIn}</dt><dd>{item.psychologistCheckedInAt ? `${time(item.psychologistCheckedInAt)} WIB` : c.notRecorded}</dd></div>
+          <div><dt>{c.actualStart}</dt><dd>{item.startedAt ? `${time(item.startedAt)} WIB` : c.notStarted}</dd></div>
+          <div><dt>{c.actualEnd}</dt><dd>{item.endedAt ? `${time(item.endedAt)} WIB` : c.notRecorded}</dd></div>
         </dl>
         <div className="consultation-actions">
-          {actionButton(item, role === "PARTICIPANT" ? "participant-check-in" : "psychologist-check-in", "Check-in saya", item.actions.checkIn)}
-          {role === "PSYCHOLOGIST" && <>{actionButton(item, "start", "Mulai konsultasi", item.actions.start)}{actionButton(item, "end", "Akhiri konsultasi", item.actions.end)}</>}
+          {actionButton(item, role === "PARTICIPANT" ? "participant-check-in" : "psychologist-check-in", c.checkIn, item.actions.checkIn)}
+          {role === "PSYCHOLOGIST" && <>{actionButton(item, "start", c.start, item.actions.start)}{actionButton(item, "end", c.end, item.actions.end)}</>}
+          <div className="consultation-action"><button type="button" className={quietClass} aria-expanded={chatAppointment === item.appointmentId} onClick={() => setChatAppointment(current => current === item.appointmentId ? null : item.appointmentId)}>{chatAppointment === item.appointmentId ? c.closeChat : c.openChat}</button></div>
         </div>
-        <button type="button" className={buttonClass} aria-expanded={chatAppointment === item.appointmentId} onClick={() => setChatAppointment(current => current === item.appointmentId ? null : item.appointmentId)}>{chatAppointment === item.appointmentId ? "Tutup chat" : "Buka chat konsultasi"}</button>
         {chatAppointment === item.appointmentId && <ConsultationChat appointmentId={item.appointmentId} active={item.appointmentStatus === "IN_PROGRESS" && item.effectiveStatus === "IN_PROGRESS"}/>}
       </article>)}
-      {!data.items.some(item => item.history === group.history) && <p>Belum ada {group.history ? "riwayat" : "jadwal"} konsultasi.</p>}
+      {!data.items.some(item => item.history === group.history) && <p>{group.history ? c.emptyHistory : c.emptyUpcoming}</p>}
     </div>)}
   </section>;
 }

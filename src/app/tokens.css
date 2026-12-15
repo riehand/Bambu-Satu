@@ -1,0 +1,158 @@
+/*
+ * WellBeing Hub semantic colour tokens (Phase 9 Sprint 4).
+ * Light values reproduce the existing palette; dark values keep the green identity
+ * with WCAG 2.2 AA contrast targets (see tests/theme-contrast.test.ts).
+ * Components reference only these variables; the theme is chosen by
+ * <html data-theme="light|dark">, set before first paint from the wb-theme cookie.
+ */
+:root,
+[data-theme="light"] {
+  color-scheme: light;
+  /* Base surfaces */
+  --wb-mint: #f3faf6;            /* page background */
+  --wb-surface: #ffffff;         /* cards, header, sidebar, inputs */
+  --wb-surface-raised: #ffffff;  /* dialogs, menus */
+  --wb-surface-sunken: #f6f9f7;  /* list rows, table stripes, read-only fields */
+  --wb-pale: #e5f5ec;            /* notices, selected rows, hero */
+  /* Text */
+  --wb-ink: #193f35;
+  --wb-muted: #536b60;
+  --wb-subtle: #5f7369;          /* placeholders, captions (4.5:1 on surface) */
+  /* Lines */
+  --wb-border: #dce8e1;
+  --wb-input-border: #7a8e84;    /* 3:1 non-text contrast */
+  /* Brand */
+  --wb-green: #227b55;           /* accent text, links, icons */
+  --wb-primary: #227b55;         /* filled buttons */
+  --wb-primary-hover: #1d6b4a;
+  --wb-on-primary: #ffffff;
+  --wb-primary-strong: #1b4332;    /* landing call-to-action */
+  --wb-primary-strong-hover: #2d6a4f;
+  --wb-accent-border: #6fcf97;
+  --wb-focus: #227b55;
+  --wb-selected: #e5f5ec;
+  /* Disabled */
+  --wb-disabled-bg: #deebe3;
+  --wb-disabled-ink: #4f6359;
+  /* Status */
+  --wb-success-ink: #285b42;
+  --wb-success-bg: #e5f5ec;
+  --wb-warning-ink: #6f4b12;
+  --wb-warning-bg: #fbf4e6;
+  --wb-warning-border: #b07a1e;
+  --wb-danger: #9b3630;
+  --wb-danger-ink: #6d2621;
+  --wb-danger-bg: #fbefee;
+  --wb-info: #3c6a82;
+  --wb-info-bg: #f1f6f9;
+  --wb-neutral-ink: #63574c;
+  --wb-neutral-bg: #f4f1ee;
+  /* Assessment results (meaning is also given in text, never by colour alone) */
+  --wb-track: #dcebe1;
+  --wb-bar: #3baa70;
+  --wb-bar-mild: #c5a068;
+  --wb-bar-severe: #bb7770;
+  --wb-cat-mild: #8a5a17;
+  --wb-cat-severe: #a24a48;
+  /* Tags, avatars, illustrations */
+  --wb-tag-bg: #e5f5ec;
+  --wb-tag-ink: #385d49;
+  --wb-avatar-from: #e2f1e8;
+  --wb-avatar-to: #f2f0df;
+  --wb-avatar-ink: #477558;
+  --wb-art-bg: #f5faf1;
+  --wb-art-border: #f9fcf6;
+  /* Chat */
+  --wb-chat-own: #e1ecd9;
+  --wb-chat-peer: #eeece5;
+  --wb-chat-surface: #fafbf8;
+  /* Tables */
+  --wb-table-head: #f3faf6;
+  --wb-row-hover: #f3faf6;
+  /* Overlays and loading */
+  --wb-overlay: rgb(25 63 53 / 0.45);
+  --wb-shadow: 0 24px 80px rgb(25 63 53 / 0.2);
+  --wb-skeleton: #e5efe8;
+  /* Landing banner (intentionally dark in both themes) */
+  --wb-banner-bg: #183625;
+  --wb-banner-ink: #f2f7f4;
+  --wb-banner-muted: #c9d8cf;
+  --wb-banner-accent: #74c69d;
+}
+
+[data-theme="dark"] {
+  color-scheme: dark;
+  --wb-mint: #0f1a16;
+  --wb-surface: #16231e;
+  --wb-surface-raised: #1c2b25;
+  --wb-surface-sunken: #1a2a23;
+  --wb-pale: #1c3529;
+  --wb-ink: #e4efe9;
+  --wb-muted: #a9bdb3;
+  --wb-subtle: #8fa59a;
+  --wb-border: #2d443a;
+  --wb-input-border: #5d766a;
+  --wb-green: #7fd4a6;
+  --wb-primary: #6cc895;
+  --wb-primary-hover: #82d4a7;
+  --wb-on-primary: #0b2017;
+  --wb-primary-strong: #6cc895;
+  --wb-primary-strong-hover: #82d4a7;
+  --wb-accent-border: #3f8d66;
+  --wb-focus: #8fe0b4;
+  --wb-selected: #1f3d2f;
+  --wb-disabled-bg: #24352d;
+  --wb-disabled-ink: #93a69c;
+  --wb-success-ink: #a6e3c2;
+  --wb-success-bg: #1c3529;
+  --wb-warning-ink: #f1d39b;
+  --wb-warning-bg: #352b16;
+  --wb-warning-border: #c9963a;
+  --wb-danger: #ffa59c;
+  --wb-danger-ink: #ffc9c3;
+  --wb-danger-bg: #3a201e;
+  --wb-info: #9acbe4;
+  --wb-info-bg: #17262e;
+  --wb-neutral-ink: #d3c8bd;
+  --wb-neutral-bg: #2b2621;
+  --wb-track: #2b3f35;
+  --wb-bar: #55c58a;
+  --wb-bar-mild: #d6b072;
+  --wb-bar-severe: #d98f88;
+  --wb-cat-mild: #e6bd74;
+  --wb-cat-severe: #f2a7a1;
+  --wb-tag-bg: #1f3a2d;
+  --wb-tag-ink: #b9e5cc;
+  --wb-avatar-from: #1d3a2d;
+  --wb-avatar-to: #2c2f22;
+  --wb-avatar-ink: #a9dcbc;
+  --wb-art-bg: #1b2c25;
+  --wb-art-border: #213529;
+  --wb-chat-own: #1f3d2e;
+  --wb-chat-peer: #2a2a24;
+  --wb-chat-surface: #18261f;
+  --wb-table-head: #1a2a23;
+  --wb-row-hover: #1d2f27;
+  --wb-overlay: rgb(0 0 0 / 0.6);
+  --wb-shadow: 0 24px 80px rgb(0 0 0 / 0.5);
+  --wb-skeleton: #20322a;
+  --wb-banner-bg: #12291c;
+  --wb-banner-ink: #f2f7f4;
+  --wb-banner-muted: #c9d8cf;
+  --wb-banner-accent: #86d6ac;
+}
+
+html { background: var(--wb-mint); color: var(--wb-ink); }
+::placeholder { color: var(--wb-subtle); opacity: 1; }
+
+/* Root loading state, shown in the static shell while request-specific preferences stream in.
+   It holds no text, so it is correct in every language; it appears only after a short delay. */
+.wb-boot { min-height: 100vh; display: grid; place-items: center; animation: wb-boot-in 0s 300ms both; }
+.wb-boot-spinner { width: 2rem; height: 2rem; border-radius: 50%; border: 3px solid var(--wb-border); border-top-color: var(--wb-green); animation: wb-boot-spin 0.9s linear infinite; }
+@keyframes wb-boot-in { from { visibility: hidden; } to { visibility: visible; } }
+@keyframes wb-boot-spin { to { transform: rotate(360deg); } }
+
+/* Theme and language switches never animate for people who ask for reduced motion. */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { transition-duration: 0.01ms !important; animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; scroll-behavior: auto !important; }
+}

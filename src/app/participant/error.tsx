@@ -1,4 +1,6 @@
 "use client";
+import { useI18n } from "@/components/preferences/preference-provider";
 export default function ParticipantError({ retry }: { retry: () => void }) {
-  return <div className="wb-app wb-loading"><h1>Halaman belum dapat dimuat.</h1><p>Silakan coba lagi. Jawaban yang sudah tersimpan tetap berada di akun Anda.</p><button className="wb-button" onClick={retry}>Coba lagi</button></div>;
+  const { t } = useI18n();
+  return <div className="wb-app wb-loading"><h1>{t.common.pageError.title}</h1><p>{t.common.pageError.participantMessage}</p><button className="wb-button" onClick={retry}>{t.common.retry}</button></div>;
 }

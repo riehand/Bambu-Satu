@@ -57,5 +57,5 @@ it("blocks the actual application Prisma proxy before using configured owner cre
   expect(() => prisma.$transaction(async () => undefined)).toThrow("RESTRICTED_RUNTIME_REQUIRED");
 });
 it("assessment loader reports missing runtime honestly instead of reading from another database", async () => {
-  expect(await loadAssessmentData(() => prisma.assessmentSession.findMany())).toEqual({ data: null, error: "Layanan asesmen belum dikonfigurasi untuk lingkungan ini. Hubungi pengelola." });
+  expect(await loadAssessmentData(() => prisma.assessmentSession.findMany())).toEqual({ data: null, error: "Layanan asesmen belum dikonfigurasi untuk lingkungan ini. Hubungi pengelola.", code: "ASSESSMENT_RUNTIME_UNAVAILABLE" });
 });

@@ -29,11 +29,13 @@ test("real local login, persisted assessment, trusted result, and cross-user den
   await page.getByRole("link", { name: "Mulai check-in pribadi" }).click();
   await page.getByRole("checkbox").check();
   const started = page.waitForResponse(r => r.url().endsWith("/api/assessment/sessions") && r.request().method() === "POST");
-  await page.getByRole("button", { name: "Mulai DASS-21" }).click();
+  await page.getByRole("button", { name: "Mulai asesmen" }).click();
   const startResponse = await started;
   expect(startResponse.status()).toBe(201);
   const sessionId = (await startResponse.json()).data.assessmentSessionId as string;
   await expect(page).toHaveURL(new RegExp(`/assessment/${sessionId}$`));
+  await expect(page.getByRole("heading", { name: "Kenali perasaan Anda" })).toBeFocused();
+  await page.getByRole("button", { name: "Mulai DASS-21" }).click();
   await page.getByRole("radio").nth(1).check();
   await expect(page.getByRole("status")).toContainText("Jawaban tersimpan");
   await page.getByRole("button", { name: "Simpan & lanjut nanti" }).click();
@@ -46,11 +48,16 @@ test("real local login, persisted assessment, trusted result, and cross-user den
   await page.getByRole("region", { name: "Asesmen tersimpan" }).getByRole("link", { name: "Lanjutkan asesmen" }).click();
   await page.getByRole("button", { name: "Sebelumnya" }).click();
   await expect(page.getByRole("radio").nth(1)).toBeChecked();
-  await page.getByRole("button", { name: "Selanjutnya" }).click();
+  await page.getByRole("button", { name: "Simpan & lanjut", exact: true }).click();
   for (let i = 1; i < 35; i++) {
     await page.getByRole("radio").nth(i < 21 ? 1 : 2).check();
     await expect(page.getByRole("status")).toContainText("Jawaban tersimpan");
-    await page.getByRole("button", { name: i === 20 ? "Lanjut ke WEMWBS" : i === 34 ? "Tinjau jawaban" : "Selanjutnya", exact: true }).click();
+    await page.getByRole("button", { name: i === 20 ? "Lanjut ke WEMWBS" : i === 34 ? "Tinjau jawaban" : "Simpan & lanjut", exact: true }).click();
+    if (i === 20) {
+      await expect(page.getByText("Bagian DASS-21 telah selesai.")).toBeVisible();
+      await expect(page.getByRole("progressbar")).toHaveAttribute("value", "21");
+      await page.getByRole("button", { name: "Mulai WEMWBS" }).click();
+    }
   }
   await expect(page.locator(".wb-review-list button")).toHaveCount(35);
   await page.getByRole("button", { name: "Kirim & lihat hasil" }).click();

@@ -50,6 +50,11 @@ test("participant sees fixed Asia/Jakarta sessions and booking requires fresh un
   await expect(rows.nth(1)).toContainText("Tidak tersedia");
   await expect(rows.nth(2)).toContainText("16:00–18:00 WIB");
   await page.getByRole("button", { name: "Pilih sesi", exact: true }).first().click();
+  await page.getByRole("checkbox").check();
+  await page.getByRole("button", { name: "Kembali ke pilihan jadwal" }).click();
+  await expect(page.getByRole("button", { name: "Konfirmasi pemesanan" })).toHaveCount(0);
+  expect(bookingBody).toBeUndefined();
+  await page.getByRole("button", { name: "Pilih sesi", exact: true }).first().click();
   const consentBox = page.getByRole("checkbox");
   await expect(consentBox).not.toBeChecked();
   const book = page.getByRole("button", { name: "Konfirmasi pemesanan" });
@@ -124,8 +129,12 @@ test("appointment details show server data and deny an unavailable detail", asyn
   await expect(page.getByRole("region", { name: "Detail janji" })).toHaveCount(0);
   allow = true;
   await page.getByRole("button", { name: "Lihat detail janji" }).click();
-  await expect(page.getByRole("region", { name: "Detail janji" })).toContainText("SCHEDULED");
+  // Phase 9 Sprint 4: the stored SCHEDULED status is shown through its localized label.
+  await expect(page.getByRole("region", { name: "Detail janji" })).toContainText("Konsultasi: Terjadwal");
   await expect(page.getByRole("region", { name: "Detail janji" })).toContainText("09.00");
+  await page.getByRole("button", { name: "Kembali ke daftar janji" }).click();
+  await expect(page.getByRole("region", { name: "Detail janji" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Lihat detail janji" })).toBeFocused();
 });
 
 test("directory failure cannot hide existing appointments or prevent consent revocation", async ({ page }) => {

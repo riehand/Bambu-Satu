@@ -1,10 +1,15 @@
 import { defineConfig } from "vite";
 import { fileURLToPath } from "node:url";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
+import tailwindcss from "@tailwindcss/postcss";
 export default defineConfig({
   root:fileURLToPath(new URL(".",import.meta.url)),
-  resolve:{alias:{"@":fileURLToPath(new URL("../../src",import.meta.url)),"next/link":fileURLToPath(new URL("./next-link.tsx",import.meta.url)),"next/navigation":fileURLToPath(new URL("./next-navigation.ts",import.meta.url))}},
+  resolve:{alias:{"@":fileURLToPath(new URL("../../src",import.meta.url)),"next/link":fileURLToPath(new URL("./next-link.tsx",import.meta.url)),"next/navigation":fileURLToPath(new URL("./next-navigation.ts",import.meta.url)),"next/image":fileURLToPath(new URL("./next-image.tsx",import.meta.url))}},
   esbuild:{jsx:"automatic"},
+  // Phase 9 Sprint 5: serve the app's public/ assets (landing illustrations) like Next.js does.
+  publicDir:fileURLToPath(new URL("../../public",import.meta.url)),
+  // Phase 9 Sprint 4: Tailwind for the public/auth views (globals.css is imported only by those views).
+  css:{postcss:{plugins:[tailwindcss({base:fileURLToPath(new URL("../../src",import.meta.url))})]}},
   plugins:[{name:"local-built-inter-font",configureServer(server){
     server.middlewares.use("/test-inter.woff2",(_request,response)=>{
       const directory=fileURLToPath(new URL("../../.next/static/media",import.meta.url));

@@ -19,6 +19,7 @@ test("dashboard exposes persisted progress and a same-session resume action", as
 
 test("review warns about missing responses and returns to the selected question", async ({ page }) => {
   await page.goto("/?view=questionnaire");
+  await page.getByRole("button", { name: "Mulai DASS-21" }).click();
   await page.getByRole("button", { name: "Tinjau semua jawaban" }).click();
   await expect(page.getByRole("alert")).toContainText("35 pertanyaan yang belum dijawab");
   await expect(page.getByRole("button", { name: "Kirim & lihat hasil" })).toBeDisabled();
@@ -82,9 +83,10 @@ test("a stale final review requires reload and cannot be resubmitted blindly", a
 test("a successful status without a persistence acknowledgement never displays Saved", async ({ page }) => {
   await page.route("**/answers", route => route.fulfill({ json: { success: true, data: { saved: 0 } } }));
   await page.goto("/?view=questionnaire");
+  await page.getByRole("button", { name: "Mulai DASS-21" }).click();
   await page.getByRole("radio").first().check();
   await expect(page.getByRole("status")).toContainText("belum tersimpan");
-  await expect(page.getByRole("button", { name: "Selanjutnya" })).toBeDisabled();
+  await expect(page.getByRole("button", { name: "Simpan & lanjut", exact: true })).toBeEnabled();
 });
 
 test("successful submit navigates once to results without a racing refresh", async ({ page }) => {

@@ -138,7 +138,8 @@ test("changing reportStatus to PENDING cancels an old download and retains gener
   await finishDownload(page, 1);
 });
 
-test("psychologist sees explicit consent states and downloads only through an appointment-scoped action", async ({ page }) => {
+// Since the web-report refactor (6ab6df9) psychologists open an authorised web summary instead of downloading a PDF.
+test("psychologist sees explicit consent states and opens reports only through an appointment-scoped web view", async ({ page }) => {
   const access = [
     { status: "AVAILABLE", reportId: reportA, consentType: "APPOINTMENT_REPORT_ACCESS" },
     { status: "CONSENT_UNAVAILABLE" }, { status: "CONSENT_EXPIRED" }, { status: "REPORT_UNAVAILABLE" },
@@ -148,6 +149,16 @@ test("psychologist sees explicit consent states and downloads only through an ap
     appointmentId: `00000000-0000-4000-8000-00000000090${index}`, status: "CONFIRMED", scheduledStartAt: "2030-01-01T02:00:00Z", scheduledEndAt: "2030-01-01T04:00:00Z",
     participantNote: null, assessmentDate: "2029-12-30T00:00:00Z", sessionType: "MORNING", participant: { fullName: `Peserta sintetis ${index}`, userType: "STUDENT" }, reportAccess,
   })) } }));
+  const requests: string[] = [];
+  let allowed = false; // Consent can change after list discovery: the first open is denied by the server.
+  await page.route("**/api/reports/**", (route) => {
+    const url = new URL(route.request().url());
+    requests.push(url.pathname + url.search);
+    const id = url.pathname.split("/").pop();
+    return route.fulfill(allowed ? { json: { success: true, data: { id, assessmentDate: "2029-12-30T00:00:00Z", scores: {
+      depression: { score: 4, category: "NORMAL" }, anxiety: { score: 2, category: "NORMAL" }, stress: { score: 6, category: "NORMAL" }, wemwbs: { score: 48 },
+    } } } } : { status: 403, json: { success: false, error: { code: "FORBIDDEN", message: "private detail never displayed" } } });
+  });
   await page.goto("/?view=psychologist-appointments");
   const cards = page.locator(".ph-appointment");
   await expect(cards).toHaveCount(5);
@@ -156,18 +167,32 @@ test("psychologist sees explicit consent states and downloads only through an ap
   await expect(cards.nth(2)).toContainText("telah berakhir");
   await expect(cards.nth(3)).toContainText("Laporan belum tersedia");
   await expect(cards.nth(4)).toContainText("persetujuan mandiri");
-  await expect(page.getByRole("link", { name: "Unduh laporan PDF" })).toHaveCount(2);
-  await cards.nth(0).getByRole("link", { name: "Unduh laporan PDF" }).click();
-  await count(page, 1);
-  expect(await page.evaluate(() => window.reportTransfers[0].url)).toBe(`/api/reports/${reportA}/download?appointmentId=00000000-0000-4000-8000-000000000900`);
-  // Consent can change after list discovery: display the server's denial safely.
-  await respond(page, 0, 403, [], "application/json");
-  await expect(cards.nth(0).getByRole("status")).toContainText("Akses laporan tidak tersedia");
+  // Only the two AVAILABLE appointments offer an action; there is no direct PDF download for psychologists.
+  await expect(page.getByRole("button", { name: "Lihat laporan bersama" })).toHaveCount(2);
+  for (const index of [1, 2, 3]) await expect(cards.nth(index).getByRole("button", { name: "Lihat laporan bersama" })).toHaveCount(0);
+  await expect(page.getByRole("link", { name: "Unduh laporan PDF" })).toHaveCount(0);
+  expect(requests).toEqual([]);
+
+  await cards.nth(0).getByRole("button", { name: "Lihat laporan bersama" }).click();
+  await expect(cards.nth(0).getByRole("alert")).toContainText("izin sudah tidak berlaku");
+  await expect(page.getByRole("region", { name: "Laporan yang dibagikan" })).toHaveCount(0);
+  await expect(page.locator("body")).not.toContainText("private detail never displayed");
+  expect(requests).toEqual([`/api/reports/${reportA}?appointmentId=00000000-0000-4000-8000-000000000900`]);
+
+  allowed = true;
+  await cards.nth(0).getByRole("button", { name: "Lihat laporan bersama" }).click();
+  const shared = cards.nth(0).getByRole("region", { name: "Laporan yang dibagikan" });
+  await expect(shared).toContainText("WEMWBS");
+  await expect(cards.nth(0).getByRole("alert")).toHaveCount(0);
+  await cards.nth(4).getByRole("button", { name: "Lihat laporan bersama" }).click();
+  await expect(cards.nth(4).getByRole("region", { name: "Laporan yang dibagikan" })).toBeVisible();
+  expect(requests.slice(1)).toEqual([
+    `/api/reports/${reportA}?appointmentId=00000000-0000-4000-8000-000000000900`,
+    `/api/reports/${reportB}?appointmentId=00000000-0000-4000-8000-000000000904`,
+  ]);
+  // No PDF transfer and no Blob URL is ever created by the psychologist web view.
+  expect(await page.evaluate(() => window.reportTransfers.length)).toBe(0);
   expect(await page.evaluate(() => window.reportUrls.created)).toEqual([]);
-  await cards.nth(0).getByRole("link", { name: "Coba unduh lagi" }).click();
-  await count(page, 2);
-  const waiting = page.waitForEvent("download");
-  await respond(page, 1);
-  expect((await waiting).suggestedFilename()).toBe("laporan-sintetis.pdf");
-  await expect(cards.nth(0).getByRole("status")).toContainText("Unduhan laporan dimulai");
+  await cards.nth(0).getByRole("button", { name: "Tutup laporan" }).click();
+  await expect(shared).toHaveCount(0);
 });

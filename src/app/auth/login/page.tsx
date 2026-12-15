@@ -4,30 +4,28 @@ import { Suspense, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { AuthShell } from "@/components/auth/auth-shell";
+import { useI18n } from "@/components/preferences/preference-provider";
+import { apiErrorText, serverText, useLocalizedText } from "@/components/preferences/localized-text";
 
 export default function LoginPage() {
-  return <Suspense fallback={<p className="p-8 text-center">Memuat...</p>}><LoginForm /></Suspense>;
+  return <Suspense fallback={<LoginFallback/>}><LoginForm /></Suspense>;
 }
+function LoginFallback() { const { t } = useI18n(); return <p className="p-8 text-center">{t.auth.login.loading}</p>; }
+
+const inputClass = "w-full px-4 py-2 border border-wb-input bg-wb-surface text-wb-ink rounded-lg focus:ring-2 focus:ring-wb-green outline-none transition-all";
 
 function LoginForm() {
   const searchParams = useSearchParams();
-  const reasons: Record<string, string> = {
-    inactive: "Akun Anda tidak aktif. Hubungi pengelola.",
-    profile: "Profil akun belum tersedia. Hubungi pengelola.",
-    unavailable: "Layanan sedang tidak tersedia. Silakan coba lagi nanti.",
-    confirmation: "Tautan konfirmasi tidak valid, kedaluwarsa, atau sudah digunakan. Coba masuk jika sudah dikonfirmasi; jika belum, isi email lalu kirim ulang konfirmasi.",
-  };
-  const notices: Record<string, string> = {
-    confirmed: "Email berhasil dikonfirmasi. Silakan masuk untuk melanjutkan.",
-    "logged-out": "Anda berhasil keluar.",
-  };
-  const notice = notices[searchParams.get("notice") ?? ""];
-  const reason = reasons[searchParams.get("reason") ?? ""];
+  const { t } = useI18n();
+  const l = t.auth.login;
+  const notice = (l.notices as Record<string, string>)[searchParams.get("notice") ?? ""];
+  const reason = (l.reasons as Record<string, string>)[searchParams.get("reason") ?? ""];
   const [formData, setFormData] = useState({ email: "", password: "" });
-  const [error, setError] = useState("");
+  // Messages follow a later language switch (resolved at render time).
+  const [error, setError] = useLocalizedText();
   const [loading, setLoading] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
-  const [resendMessage, setResendMessage] = useState("");
+  const [resendMessage, setResendMessage] = useLocalizedText();
 
   async function resendConfirmation() {
     setLoading(true);
@@ -39,10 +37,10 @@ function LoginForm() {
         body: JSON.stringify({ email: formData.email }),
       });
       const data = await response.json();
-      if (!response.ok) throw new Error(data.error?.message || "Belum dapat mengirim email.");
-      setResendMessage(data.message);
-    } catch (error) {
-      setError(error instanceof Error ? error.message : "Periksa koneksi lalu coba lagi.");
+      if (!response.ok) { setError(apiErrorText(data, response.status, t => t.auth.login.resendFailed, t => t.auth.codes)); return; }
+      setResendMessage(serverText(data.message, t => t.auth.login.resendAccepted));
+    } catch {
+      setError(t => t.common.connection);
     } finally {
       setLoading(false);
     }
@@ -64,10 +62,10 @@ function LoginForm() {
         body: JSON.stringify(formData),
       });
       const data = await res.json();
-      if (!res.ok) throw new Error(data.error?.message || "Belum dapat masuk.");
+      if (!res.ok) { setError(apiErrorText(data, res.status, t => t.auth.login.failed, t => t.auth.codes)); return; }
       window.location.assign(data.redirectTo);
-    } catch (error) {
-      setError(error instanceof Error ? error.message : "Periksa koneksi lalu coba lagi.");
+    } catch {
+      setError(t => t.common.connection);
     } finally {
       setLoading(false);
     }
@@ -77,43 +75,43 @@ function LoginForm() {
     <AuthShell>
       <div>
         <div className="mb-8">
-          <h1 className="text-3xl font-bold text-brand-dark">Selamat Datang</h1>
-          <p className="text-gray-500 mt-2">Masuk ke WellBeing Hub</p>
+          <h1 className="text-3xl font-bold text-wb-green">{l.title}</h1>
+          <p className="text-wb-muted mt-2">{l.subtitle}</p>
         </div>
 
-        {(resendMessage || notice) && <div role="status" className="mb-6 p-4 bg-green-50 text-green-800 rounded-lg text-sm border border-green-100">{resendMessage || notice}</div>}
+        {(resendMessage || notice) && <div role="status" className="mb-6 p-4 bg-wb-pale text-wb-success-ink rounded-lg text-sm border border-wb-border">{resendMessage || notice}</div>}
         {(error || reason) && (
-          <div role="alert" id="login-error" className="mb-6 p-4 bg-red-50 text-red-600 rounded-lg text-sm border border-red-100">
+          <div role="alert" id="login-error" className="mb-6 p-4 bg-wb-danger-bg text-wb-danger rounded-lg text-sm border border-wb-border">
             {error || reason}
           </div>
         )}
 
         <form aria-busy={loading} onSubmit={handleSubmit} className="space-y-5">
           <div>
-            <label htmlFor="email" className="block text-sm font-medium text-gray-700 mb-1">Email</label>
-            <input id="email" aria-describedby={error || reason ? "login-error" : undefined} type="email" name="email" autoComplete="username" required value={formData.email} onChange={handleChange} className="w-full px-4 py-2 border border-gray-200 rounded-lg focus:ring-2 focus:ring-brand-soft outline-none transition-all" placeholder="Masukkan email Anda" />
+            <label htmlFor="email" className="block text-sm font-medium text-wb-ink mb-1">{l.email}</label>
+            <input id="email" aria-describedby={error || reason ? "login-error" : undefined} type="email" name="email" autoComplete="username" required value={formData.email} onChange={handleChange} className={inputClass} placeholder={l.emailPlaceholder} />
           </div>
 
           <div>
             <div className="flex justify-between items-center mb-1">
-              <label htmlFor="password" className="block text-sm font-medium text-gray-700">Password</label>
+              <label htmlFor="password" className="block text-sm font-medium text-wb-ink">{l.password}</label>
             </div>
             <div className="relative">
-              <input id="password" aria-describedby={error || reason ? "login-error" : undefined} type={showPassword ? "text" : "password"} name="password" autoComplete="current-password" required value={formData.password} onChange={handleChange} className="w-full px-4 py-2 border border-gray-200 rounded-lg focus:ring-2 focus:ring-brand-soft outline-none" placeholder="Masukkan password Anda" />
-              <button type="button" aria-pressed={showPassword} aria-label={showPassword ? "Sembunyikan password" : "Tampilkan password"} onClick={() => setShowPassword(!showPassword)} className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 text-sm font-medium">
-                {showPassword ? "Sembunyikan" : "Tampilkan"}
+              <input id="password" aria-describedby={error || reason ? "login-error" : undefined} type={showPassword ? "text" : "password"} name="password" autoComplete="current-password" required value={formData.password} onChange={handleChange} className={inputClass} placeholder={l.passwordPlaceholder} />
+              <button type="button" aria-pressed={showPassword} aria-label={showPassword ? l.hideLabel : l.showLabel} onClick={() => setShowPassword(!showPassword)} className="absolute right-3 top-1/2 -translate-y-1/2 text-wb-green hover:text-wb-ink text-sm font-medium">
+                {showPassword ? l.hide : l.show}
               </button>
             </div>
           </div>
 
-          <button type="submit" disabled={loading} className="w-full py-3 px-4 bg-brand-dark hover:bg-brand-soft text-white font-medium rounded-lg transition-colors disabled:opacity-70 mt-6">
-            {loading ? "Memverifikasi..." : "Masuk"}
+          <button type="submit" disabled={loading} className="w-full py-3 px-4 bg-wb-primary hover:bg-wb-primary-hover text-wb-on-primary font-medium rounded-lg transition-colors disabled:opacity-70 mt-6">
+            {loading ? l.submitting : l.submit}
           </button>
         </form>
-        <button type="button" disabled={loading || !formData.email.trim()} onClick={resendConfirmation} className="mt-4 text-sm text-brand-dark hover:underline disabled:opacity-70">Kirim ulang email konfirmasi</button>
+        <button type="button" disabled={loading || !formData.email.trim()} onClick={resendConfirmation} className="mt-4 text-sm text-wb-green hover:underline disabled:opacity-70">{l.resend}</button>
 
-        <p className="text-center text-sm text-gray-500 mt-6">
-          Belum punya akun? <Link href="/auth/register" className="text-brand-dark hover:underline font-medium">Daftar di sini</Link>
+        <p className="text-center text-sm text-wb-muted mt-6">
+          {l.noAccount} <Link href="/auth/register" className="text-wb-green hover:underline font-medium">{l.register}</Link>
         </p>
       </div>
     </AuthShell>

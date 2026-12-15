@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { useI18n } from "@/components/preferences/preference-provider";
 import { consultationSessions, sessionStartsAt, jakartaDate, type ConsultationSessionType } from "@/lib/psychologist/availability-config";
 
 type Slot = { sessionType: ConsultationSessionType; status: "AVAILABLE" | "UNAVAILABLE" | "BOOKED" };
@@ -14,23 +15,25 @@ function slotsForDay(items: Slot[]): Slots {
 }
 
 export function PsychologistAvailabilityEditor({ today }: { today: string }) {
+  const a = useI18n().t.psychologist.availability;
   const [date, setDate] = useState(today);
   const [saving, setSaving] = useState(false);
   return <section className="ph-card ph-availability" aria-labelledby="availability-title">
-    <div className="ph-section-heading"><div><h2 id="availability-title">Ketersediaan konsultasi</h2><p>Pilih sesi dua jam yang dapat dipesan peserta. Waktu menggunakan Asia/Jakarta.</p></div></div>
-    <label className="ph-field ph-date-field"><span>Tanggal</span><input type="date" value={date} disabled={saving} onChange={(event) => setDate(event.target.value)}/></label>
+    <div className="ph-section-heading"><div><h2 id="availability-title">{a.title}</h2><p>{a.lead}</p></div></div>
+    <label className="ph-field ph-date-field"><span>{a.date}</span><input type="date" value={date} disabled={saving} onChange={(event) => setDate(event.target.value)}/></label>
     {/* Reset only the day's data, preserving focus on the date picker. */}
     <AvailabilityDay key={date} date={date} today={today} saving={saving} onSavingChange={setSaving}/>
   </section>;
 }
 
 function AvailabilityDay({ date, today, saving, onSavingChange }: { date: string; today: string; saving: boolean; onSavingChange: (saving: boolean) => void }) {
+  const a = useI18n().t.psychologist.availability;
   const [clock, setClock] = useState<number | null>(null);
   const pastDay = date < (clock === null ? today : jakartaDate(new Date(clock)));
   useEffect(() => { const timer = setInterval(() => setClock(Date.now()), 30000); return () => clearInterval(timer); }, []);
   const [load, setLoad] = useState<LoadState>({ status: date ? "loading" : "error" });
   const [loadAttempt, setLoadAttempt] = useState(0);
-  const [message, setMessage] = useState("");
+  const [message, setMessage] = useState<"" | "saved" | "saveFailed">("");
   const [saveFailed, setSaveFailed] = useState(false);
   const saveRequest = useRef<AbortController | null>(null);
 
@@ -77,11 +80,11 @@ function AvailabilityDay({ date, today, saving, onSavingChange }: { date: string
       if (!response.ok || !result.success) throw new Error("save-failed");
       if (controller.signal.aborted) return;
       setLoad({ status: "ready", date, slots: slotsForDay(result.data as Slot[]) });
-      setMessage("Ketersediaan berhasil disimpan.");
+      setMessage("saved");
     } catch {
       if (controller.signal.aborted) return;
       setSaveFailed(true);
-      setMessage("Ketersediaan belum berhasil disimpan. Muat ulang jadwal lalu coba lagi.");
+      setMessage("saveFailed");
       // A conflict or lost response may mean the server's slots have changed.
       setLoad({ status: "error" });
     } finally {
@@ -93,13 +96,13 @@ function AvailabilityDay({ date, today, saving, onSavingChange }: { date: string
   }
 
   return <>
-    {pastDay && <p className="ph-status">Jadwal lampau hanya dapat dilihat. Slot yang sudah dipesan tetap terkunci.</p>}
+    {pastDay && <p className="ph-status">{a.past}</p>}
     <div className="ph-session-list" aria-busy={load.status === "loading"}>{consultationSessions.map(({ type, startTime, endTime }) => {
       const status = ready ? load.slots[type] : null;
       const passed = pastDay || (clock !== null && sessionStartsAt(date, type).getTime() <= clock);
       return <label className={`ph-session-row ${status === "BOOKED" ? "is-booked" : ""}`} key={type}>
-        <span><strong>{type === "MORNING" ? "Pagi" : type === "AFTERNOON" ? "Siang" : "Sore"}</strong><small>{startTime}–{endTime} WIB</small></span>
-        <span className="ph-session-status">{status === null ? "Belum dimuat" : status === "BOOKED" ? "Dicadangkan / sudah dipesan" : passed ? "Waktu telah lewat" : status === "AVAILABLE" ? "Tersedia" : "Tidak tersedia"}<input type="checkbox" checked={status === "AVAILABLE"} disabled={!ready || saving || passed || status === "BOOKED"} onChange={(event) => {
+        <span><strong>{a.sessions[type]}</strong><small>{startTime}–{endTime} WIB</small></span>
+        <span className="ph-session-status">{status === null ? a.notLoaded : status === "BOOKED" ? a.booked : passed ? a.passed : status === "AVAILABLE" ? a.available : a.unavailable}<input type="checkbox" checked={status === "AVAILABLE"} disabled={!ready || saving || passed || status === "BOOKED"} onChange={(event) => {
           const available = event.target.checked;
           setLoad((current) => current.status === "ready" && current.date === date && current.slots[type] !== "BOOKED"
             ? { ...current, slots: { ...current.slots, [type]: available ? "AVAILABLE" : "UNAVAILABLE" } } : current);
@@ -107,9 +110,9 @@ function AvailabilityDay({ date, today, saving, onSavingChange }: { date: string
       </label>;
     })}</div>
     <div className="ph-form-footer">
-      <p className={`ph-status ${load.status === "error" || saveFailed ? "ph-error" : ""}`} role="status" aria-live="polite">{!date ? "Pilih tanggal untuk memuat jadwal." : load.status === "loading" ? "Memuat jadwal…" : load.status === "error" ? message || "Jadwal belum dapat dimuat. Coba muat ulang jadwal tanggal ini." : message}</p>
-      {load.status === "error" && date && <button type="button" className="ph-button" disabled={saving} onClick={retryLoad}>Muat ulang jadwal</button>}
-      <button type="button" className="ph-button" disabled={!ready || saving || pastDay || clock === null} onClick={() => void save()}>{saving ? "Menyimpan…" : "Simpan ketersediaan"}</button>
+      <p className={`ph-status ${load.status === "error" || saveFailed ? "ph-error" : ""}`} role="status" aria-live="polite">{!date ? a.chooseDate : load.status === "loading" ? a.loading : load.status === "error" ? (message ? a[message] : a.loadFailed) : message ? a[message] : ""}</p>
+      {load.status === "error" && date && <button type="button" className="ph-button" disabled={saving} onClick={retryLoad}>{a.reload}</button>}
+      <button type="button" className="ph-button" disabled={!ready || saving || pastDay || clock === null} onClick={() => void save()}>{saving ? a.saving : a.save}</button>
     </div>
   </>;
 }

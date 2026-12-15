@@ -58,6 +58,9 @@ test("period details expose controlled actions with server prerequisites", async
   await expect(page.getByRole("table", { name: "Daftar periode akademik" })).toContainText("Nonaktif");
   await page.getByRole("button", { name: "Lihat Periode sintetis" }).click(); await expect(page.getByRole("region", { name: "Detail periode" })).toContainText("1 Jan 2031");
   await expect(page.getByRole("button", { name: "Aktifkan periode", exact:true })).toBeVisible();
+  await page.getByRole("button", { name: "Kembali ke daftar periode" }).click();
+  await expect(page.getByRole("region", { name: "Detail periode" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Lihat Periode sintetis" })).toBeFocused();
 });
 test("period create submits only staged fields once and waits for server confirmation", async ({ page }) => {
   const state = await mock(page); let release!: () => void; const gate = new Promise<void>(resolve => { release = resolve; });
@@ -132,6 +135,10 @@ test("user search, detail and status conflict preserve input without exposing cl
  await expect(region.getByRole("alert")).toContainText("janji aktif");expect(writes).toBe(1);
  await expect(region.getByLabel("Alasan administratif (tanpa data klinis)")).toHaveValue("Uji status administratif");
  await expect(region.getByRole("link")).toHaveCount(0);
+ await page.getByRole("button", { name: "Kembali ke daftar pengguna" }).click();
+ await expect(region).toHaveCount(0);
+ await expect(page.getByLabel("Cari nama")).toHaveValue("Peserta");
+ await expect(page.getByRole("button", { name: "Detail Peserta sintetis" })).toBeFocused();
 });
 test("period activation submits expected active identity and reason; audit is read-only",async({page})=>{
  await mock(page);let command:unknown;
